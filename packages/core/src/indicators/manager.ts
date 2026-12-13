@@ -2,6 +2,15 @@ import { newId } from '../objects/types.js';
 import type { Bar } from '../types.js';
 import type { IntervalVisibility } from '../intervals.js';
 export { intervalUnit, shownOnInterval, type IntervalUnit, type IntervalVisibility } from '../intervals.js';
+
+/**
+ * A hidden indicator's output (eye off, or not shown on this interval): nothing of it is drawn —
+ * not its lines, nor its labels, boxes, tables, backgrounds, recolored candles, fills or levels (a
+ * script's drawings stayed on the chart). What sizes its pane (precision, range, scale, zero) stays.
+ */
+export function hiddenOutput(out: IndicatorOutput): IndicatorOutput {
+  return { series: [], precision: out.precision, ...(out.range ? { range: out.range } : {}), ...(out.scale ? { scale: out.scale } : {}), ...(out.zero !== undefined ? { zero: out.zero } : {}) };
+}
 import { INDICATORS, maLines, type IndicatorDefinition, type IndicatorOutput, type IndicatorParams, type IndicatorScale, type IndicatorSeries, type IndicatorType, type SeriesStyle } from './definitions.js';
 
 /** How an indicator shows (its 모습 · 보임 settings beyond each line's own style). */

@@ -186,3 +186,21 @@ describe('lookback: bars an indicator needs behind a value', () => {
     expect(err300).toBeGreaterThan(10 * errLookback);
   });
 });
+
+describe('a hidden indicator draws nothing (2026-12-14)', () => {
+  it('drops its drawings, fills, levels and candle colors, keeps what sizes its pane', async () => {
+    const { hiddenOutput } = await import('./manager.js');
+    const out = hiddenOutput({
+      series: [{ key: 'p0', label: 'x', values: [1, 2], color: '#fff', width: 1, visible: true }],
+      fill: { upper: 'p0', lower: 'p0', color: '#fff' },
+      fills: [{ upper: 'p0', lower: 'p0', color: '#fff' }],
+      levels: [{ value: 1, color: '#fff' }],
+      barColors: { palette: ['#fff'], index: Uint8Array.from([0, 0]) },
+      graphics: { labels: [{ bar: 0, text: 'L' }] },
+      precision: 2,
+      range: [0, 100],
+      scale: 'own',
+    } as never);
+    expect(out).toEqual({ series: [], precision: 2, range: [0, 100], scale: 'own' });
+  });
+});

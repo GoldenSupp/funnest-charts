@@ -10,7 +10,7 @@ import { DEFAULT_TIME_SCALE_OPTIONS, TimeScale, type IndexRange, type TimeScaleO
 import { decimalsOf, formatCompact, formatPrice, resolveTickSize, roundToTick } from './price.js';
 import type { IndicatorControl, IndicatorDefinition, IndicatorOutput, IndicatorParams, IndicatorSeries, IndicatorType } from './indicators/definitions.js';
 import { graphicsRange, resolveIndicatorColor } from './render/indicator-draw.js';
-import { IndicatorManager, indicatorRegistry, shownOnInterval, type IndicatorConfig, type IndicatorPatch, type IndicatorPlacement, type IndicatorScale, type TimeframeInput } from './indicators/manager.js';
+import { hiddenOutput, IndicatorManager, indicatorRegistry, shownOnInterval, type IndicatorConfig, type IndicatorPatch, type IndicatorPlacement, type IndicatorScale, type TimeframeInput } from './indicators/manager.js';
 import { composeHigher, mapToHigher } from './indicators/timeframe.js';
 import { rescaleOutput } from './indicators/rescale.js';
 import { saveIndicatorDefaults, savedIndicatorDefaults, type IndicatorDefaults } from './indicators/defaults.js';
@@ -2994,7 +2994,7 @@ export class Chart {
     // What actually gets drawn/scaled: hidden indicators and hidden series drop out.
     const drawable = (config: IndicatorConfig): IndicatorOutput => {
       const { fill, ...out } = this.indicators.output(config, bars, this.dataVersion);
-      if (config.visible === false || !shownOnInterval(config.display?.intervals, this.resolution)) return { ...out, series: [] };
+      if (config.visible === false || !shownOnInterval(config.display?.intervals, this.resolution)) return hiddenOutput(out);
       const series = out.series.filter((x) => x.visible);
       const shown = (key: string) => series.some((x) => x.key === key);
       return fill && shown(fill.upper) && shown(fill.lower) ? { ...out, series, fill } : { ...out, series };
