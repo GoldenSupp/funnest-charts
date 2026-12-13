@@ -919,7 +919,7 @@ const CSS = /* css */ `
 .fnc-select-source { flex: 1; }
 .fnc-select-style { flex: 0 0 76px; }
 .fnc-select-kind { flex: 1; min-width: 88px; }
-.fnc-settings-tabs { padding: 8px 16px; }
+.fnc-settings-tabs { gap: 22px; padding: 8px 16px; }
 .fnc-style-row .fnc-row-label-wide { overflow: hidden; text-overflow: ellipsis; }
 .fnc-check-row { gap: 10px; min-height: 34px; font-size: 14px; color: var(--fnc-text); cursor: pointer; }
 .fnc-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--fnc-text-2); }
