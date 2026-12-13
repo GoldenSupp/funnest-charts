@@ -466,7 +466,7 @@ describe('TradingLayer labels over lines', () => {
     const calls = draw(layer);
     expect(calls).toEqual(['line 900', 'line 899']);
     layer.renderLabels();
-    expect(calls.slice(2)).toEqual(['pill × | 매수 지정가 1', 'divider', 'pill × | 알림', 'divider']);
+    expect(calls.slice(2)).toEqual(['pill 매수 지정가 1 | ×', 'divider', 'pill 알림 | ×', 'divider']);
     // Drawn once: the next frame renders again.
     layer.renderLabels();
     expect(calls).toHaveLength(6);
@@ -486,13 +486,14 @@ describe('TradingLayer labels over lines', () => {
     expect(layer.hitTest((p) => 1000 - p, 400, 900.4, 5)).toEqual({ kind: 'order', id: order.id, part: 'line' });
   });
 
-  it("an order's × is the label's left end, away from the price axis", () => {
+  it("right-aligned: the label (its × last) ends clear of the price axis's + (22 px, 4 px in)", () => {
     const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ align: 'right' });
     const order = layer.addOrder({ price: 100, quantity: 1, side: 'buy', label: '대기', onMove: () => {}, onCancel: () => {} });
     draw(layer);
     const rects = (layer as unknown as { labelRects: Map<string, { label: { x: number; w: number }; cancel: { x: number; w: number } }> }).labelRects.get(order.id)!;
-    expect(rects.cancel.x).toBe(rects.label.x);
-    expect(rects.cancel.x + rects.cancel.w).toBeLessThan(rects.label.x + rects.label.w);
+    expect(rects.cancel.x + rects.cancel.w).toBe(rects.label.x + rects.label.w);
+    expect(rects.label.x + rects.label.w).toBeLessThanOrEqual(800 - 26 - 4);
   });
 });
 

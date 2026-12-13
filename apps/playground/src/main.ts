@@ -36,6 +36,8 @@ const widget = createTradingChart($('chart'), {
   resolution: params.get('resolution') ?? '1D',
   // ?legend=crosshair: values only while the crosshair is on (how phones show them).
   ...(params.get('legend') === 'crosshair' ? { legendValues: 'crosshair' as const } : {}),
+  // ?plus=1: the price axis's + (an app's "이 가격에 알림") — to see labels clear of it.
+  ...(params.get('plus') ? { priceAxisActions: () => [{ label: '이 가격에 알림', onSelect: () => {} }] } : {}),
   // A text tool of the page's own: placing it (or clicking it again once selected) types in place.
   drawingDefinitions: [
     {

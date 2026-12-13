@@ -872,6 +872,20 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
     p.hLine(extY, 0, f.plotWidth, extColor, DOT);
     p.text(ext!.label, f.plotWidth - 6, extY - 9, extColor, 'right');
   }
+  // Where the pre-market / after-hours badge goes: at its price, but beside the last price's badge
+  // (two rows with the countdown) when they'd meet — the side its price is on, the other side at the
+  // pane's edge. Both stay readable (after-hours under the close was hidden, 2026-12-13).
+  const lastShown = !!last && lastY >= 0 && lastY <= main.height;
+  const lastH = f.countdown ? BADGE_HEIGHT * 2 - 4 : BADGE_HEIGHT;
+  const lastTop = lastShown ? Math.min(main.height - lastH + BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, lastY)) - BADGE_HEIGHT / 2 : NaN;
+  let extBadgeY = Math.min(main.height - BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, extY));
+  if (extShown && lastShown && extBadgeY + BADGE_HEIGHT / 2 > lastTop && extBadgeY - BADGE_HEIGHT / 2 < lastTop + lastH) {
+    const above = lastTop - 1 - BADGE_HEIGHT / 2;
+    const below = lastTop + lastH + 1 + BADGE_HEIGHT / 2;
+    const fitsAbove = above >= BADGE_HEIGHT / 2;
+    const fitsBelow = below <= main.height - BADGE_HEIGHT / 2;
+    extBadgeY = (extY < lastY ? fitsAbove || !fitsBelow : !fitsBelow && fitsAbove) ? above : below;
+  }
 
   // Order, alert and position labels over every line and drawing (their × must stay clickable and seen).
   ctx.save();
@@ -899,7 +913,7 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
     const y = main.scale.priceToY(price);
     if (y < 8 || y > main.height - 8) continue;
     if (last && y > lastY - BADGE_HEIGHT && y < lastY + (f.countdown ? BADGE_HEIGHT * 2 - 4 : BADGE_HEIGHT)) continue;
-    if (extShown && Math.abs(y - extY) < BADGE_HEIGHT) continue;
+    if (extShown && Math.abs(y - extBadgeY) < BADGE_HEIGHT) continue;
     p.text((main.tickFormat ?? m.formatPrice)(price), labelX, y, pal.axisText);
   }
 
@@ -922,8 +936,17 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
     const y = Math.min(main.height - h + BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, lastY));
     fixed.push({ y: main.top + y - BADGE_HEIGHT / 2 + h / 2, height: h });
   }
-  if (extShown) fixed.push({ y: main.top + Math.min(main.height - BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, extY)), height: BADGE_HEIGHT });
-  for (const badge of badges) fixed.push({ y: main.top + Math.min(main.height - BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, badge.y)), height: BADGE_HEIGHT });
+  if (extShown) fixed.push({ y: main.top + extBadgeY, height: BADGE_HEIGHT });
+  // Object badges (orders, positions, alerts, horizontal lines): out from under the last price's
+  // badge (its countdown makes it two rows tall) and apart from each other, each as near its own
+  // price as it can — the line stays at the price, only its badge steps aside (a horizontal line just
+  // above the price was hidden under it, 2026-12-13). Then they stay put for the indicators' labels.
+  const objectBadges = placeAxisLabels(
+    badges.map((b) => ({ ...b, y: main.top + Math.min(main.height - BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, b.y)), top: main.top, bottom: main.top + main.height })),
+    fixed,
+    BADGE_HEIGHT,
+  );
+  for (const badge of objectBadges) fixed.push({ y: badge.y, height: BADGE_HEIGHT });
   const placed = placeAxisLabels(f.seriesLabels ?? [], fixed, BADGE_HEIGHT);
   for (const label of placed) {
     const bg = m.color(label.color);
@@ -933,8 +956,8 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
   }
 
   // Object badges (orders, positions, horizontal lines), clamped to the pane edge when off-screen
-  for (const badge of badges) {
-    const y = Math.min(main.height - BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, badge.y));
+  for (const badge of objectBadges) {
+    const y = badge.y - main.top;
     p.roundRect(f.plotWidth + 2, y - BADGE_HEIGHT / 2, f.width - f.plotWidth - 4, BADGE_HEIGHT, 4, badge.bg);
     p.text(badge.text, labelX, y, badge.fg);
   }
@@ -962,10 +985,9 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
     }
   }
 
-  // Pre-market / after-hours badge, over the last price's where they meet: outside the regular
-  // session it's the price trading now (the close under it is the session's last).
+  // Pre-market / after-hours badge: beside the last price's (extBadgeY), never over it.
   if (extShown) {
-    const y = Math.min(main.height - BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, extY));
+    const y = extBadgeY;
     p.roundRect(f.plotWidth + 2, y - BADGE_HEIGHT / 2, f.width - f.plotWidth - 4, BADGE_HEIGHT, 4, extColor);
     p.text(main.format(ext!.price), labelX, y, '#FFFFFF');
   }

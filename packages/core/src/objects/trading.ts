@@ -144,6 +144,12 @@ type LineEntry = OrderLineOptions & { alert?: boolean };
 const MARK_R = { small: 6.5, normal: 8, large: 10 } as const;
 const markGap = (r: number) => r + 10;
 const LABEL_X = 12;
+/**
+ * Right-aligned labels end this far from the price axis: clear of the + the UI puts at the plot's
+ * right edge on the crosshair's price (price-axis-plus.tsx: 22 px wide, 4 px in), so a label's ×
+ * and the + never sit on each other (2026-12-13).
+ */
+const LABEL_RIGHT = 32;
 const LABEL_HEIGHT = 20;
 const LABEL_GAP = 6;
 const ORDER_DASH: readonly [number, number] = [6, 4];
@@ -450,7 +456,7 @@ export class TradingLayer {
     const placed: Rect[] = [];
     const placeX = (width: number, y: number) => {
       const toLeft = opts.align === 'right';
-      let x = opts.align === 'left' ? LABEL_X : toLeft ? c.plotWidth - width - LABEL_X : (c.plotWidth - width) / 2;
+      let x = opts.align === 'left' ? LABEL_X : toLeft ? c.plotWidth - width - LABEL_RIGHT : (c.plotWidth - width) / 2;
       for (let moved = true; moved; ) {
         moved = false;
         for (const r of placed) {
@@ -527,16 +533,14 @@ export class TradingLayer {
         .filter(Boolean)
         .join(' ');
       const cancellable = !!order.onCancel && opts.buttons;
-      // The × comes first (the label's left end): at the right end it sat against the price axis and
-      // whatever the axis side puts there (the + that adds an alert).
       const segments: PillSegment[] = [{ text: main || c.formatPrice(price), bg: color, fg: '#FFFFFF' }];
-      if (cancellable) segments.unshift({ text: '×', bg: color, fg: '#FFFFFF', padding: 7 });
+      if (cancellable) segments.push({ text: '×', bg: color, fg: '#FFFFFF', padding: 7 });
       const rects = drawLine(y, color, segments, order.alert ? ALERT_DASH : ORDER_DASH, (r) => {
         if (cancellable && r[1]) p.vLine(r[1].x, y - 6, y + 6, 'rgba(255,255,255,0.4)');
       })!;
       this.labelRects.set(id, {
         label: { x: rects[0]!.x, y: rects[0]!.y, w: rects.reduce((w, r) => w + r.w, 0), h: LABEL_HEIGHT },
-        cancel: cancellable ? rects[0]! : null,
+        cancel: cancellable ? rects[1]! : null,
       });
     }
   }
