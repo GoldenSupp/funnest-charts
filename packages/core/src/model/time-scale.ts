@@ -70,8 +70,17 @@ export class TimeScale {
     this.clamp();
   }
 
-  /** Zooms by `factor` keeping the bar under `anchorX` fixed. */
-  zoom(anchorX: number, factor: number): void {
+  /**
+   * Zooms by `factor` keeping the bar under `anchorX` fixed. `keepLatest`: while the latest bar is on
+   * screen, it stays where it is instead (the empty space right of it kept in bars) — a pinch out then
+   * shows more of the past, not an empty right half (TradingView's way; asked for by members 2026-12-14).
+   */
+  zoom(anchorX: number, factor: number, keepLatest = false): void {
+    if (keepLatest && this.barCount > 0 && this.rightOffset >= -0.5) {
+      this.barSpacing = clamp(this.barSpacing * factor, this.options.minBarSpacing, this.options.maxBarSpacing);
+      this.clamp();
+      return;
+    }
     const anchorIndex = this.xToIndexFloat(anchorX);
     this.barSpacing = clamp(this.barSpacing * factor, this.options.minBarSpacing, this.options.maxBarSpacing);
     const rightIndex = anchorIndex + (this.width - anchorX) / this.barSpacing - 0.5;

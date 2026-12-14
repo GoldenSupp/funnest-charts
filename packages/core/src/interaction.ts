@@ -15,7 +15,7 @@ export interface InteractionHost {
   setCrosshair(x: number, y: number, source: 'mouse' | 'touch'): void;
   clearCrosshair(): void;
   panTime(dx: number): void;
-  zoomTime(anchorX: number, factor: number): void;
+  zoomTime(anchorX: number, factor: number, keepLatest?: boolean): void;
   /** 확대·축소 애니메이션 is on (ChartSettings.zoomAnimation): wheel zoom eases in. */
   zoomEase(): boolean;
   /** 이동 관성 is on (ChartSettings.scrollInertia): mouse drags glide on, sideways wheel eases. */
@@ -407,7 +407,8 @@ export class Interaction {
     const [a, b] = this.pinchPoints();
     const d = dist(a, b);
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    if (this.pinchDistance > 0 && d > 0) this.host.zoomTime(mid.x, d / this.pinchDistance);
+    // A pinch keeps the latest bar in place while it's on screen (see TimeScale.zoom).
+    if (this.pinchDistance > 0 && d > 0) this.host.zoomTime(mid.x, d / this.pinchDistance, true);
     this.host.panTime(mid.x - this.pinchMid.x);
     this.pinchDistance = d;
     this.pinchMid = mid;

@@ -60,6 +60,26 @@ describe('TimeScale', () => {
     expect(ts.xToIndexFloat(300)).toBeCloseTo(before, 9);
   });
 
+  it('a pinch keeps the latest bar in place while it is on screen; scrolled back, it keeps the anchor (2026-12-14)', () => {
+    const ts = make();
+    const margin = ts.rightOffset;
+    ts.zoom(100, 0.5, true);
+    expect(ts.barSpacing).toBe(5);
+    // The latest bar stays at the right edge (the same empty bars after it), whatever the fingers' middle.
+    expect(ts.rightOffset).toBe(margin);
+    expect(ts.visibleRange().to).toBe(ts.barCount - 1);
+    // Without keepLatest (the mouse wheel): around the anchor, as before — the latest bar moves left.
+    const plain = make();
+    plain.zoom(100, 0.5);
+    expect(plain.rightOffset).toBeGreaterThan(margin);
+    // Looking at the past (latest bar off screen): the bar under the fingers stays.
+    ts.pan(-1);
+    ts.pan(2000);
+    const before = ts.xToIndexFloat(300);
+    ts.zoom(300, 0.5, true);
+    expect(ts.xToIndexFloat(300)).toBeCloseTo(before, 9);
+  });
+
   it('pans and clamps so bars stay visible', () => {
     const ts = make();
     ts.pan(100);

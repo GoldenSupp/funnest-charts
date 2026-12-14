@@ -3838,9 +3838,9 @@ export class Chart {
         this.timeScale.pan(dx);
         this.invalidate();
       },
-      zoomTime: (anchorX, factor) => {
+      zoomTime: (anchorX, factor, keepLatest) => {
         if (this.settingsValue.lockView) return;
-        this.timeScale.zoom(anchorX, factor);
+        this.timeScale.zoom(anchorX, factor, keepLatest);
         this.invalidate();
       },
       panPrice: (pane, dy, total) => {
