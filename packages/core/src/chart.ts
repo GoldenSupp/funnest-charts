@@ -3004,6 +3004,8 @@ export class Chart {
     const overlays = this.indicators.overlays.filter((c) => this.scaleOf(c) === 'price').map((config) => ({ config, output: drawable(config) }));
     // Comparing symbols only makes sense on a % axis.
     const mode: PriceScaleMode = this.compares.size > 0 ? 'percent' : this.settingsValue.priceScale;
+    // 눈금 뒤집기: the price pane only (indicators over the candles turn with it, panes below don't).
+    this.mainScale.inverted = this.settingsValue.invertScale === true;
     if (this.mainScale.mode !== mode) {
       this.mainScale.mode = mode;
       this.fitPrice();
@@ -3411,8 +3413,9 @@ export class Chart {
   /** Price-pane tick values for the current axis mode. */
   private mainTicks(height: number): number[] {
     const s = this.mainScale;
-    const lo = s.yToPrice(height);
-    const hi = s.yToPrice(0);
+    // The prices at the pane's edges, low first (upside down with 눈금 뒤집기).
+    const lo = Math.min(s.yToPrice(height), s.yToPrice(0));
+    const hi = Math.max(s.yToPrice(height), s.yToPrice(0));
     const count = Math.max(2, Math.floor(height / PRICE_TICK_SPACING));
     const minStep = resolveTickSize(this.tickSize, (lo + hi) / 2);
     if (s.mode === 'log') return logTicks(s, PRICE_TICK_SPACING, minStep);

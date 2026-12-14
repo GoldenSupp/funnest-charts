@@ -47,7 +47,10 @@ const GRID: ToggleRow[] = [
   { key: 'sessionShade', label: 'settingSessionShade', hint: 'settingSessionShadeHint' },
 ];
 /** 가격 축 › 눈금: how the axis counts (the scale choice sits above these). */
-const AXIS_ROWS: ToggleRow[] = [{ key: 'lockRatio', label: 'lockRatio' }];
+const AXIS_ROWS: ToggleRow[] = [
+  { key: 'lockRatio', label: 'lockRatio' },
+  { key: 'invertScale', label: 'invertScale' },
+];
 /** 가격 축 › 가격 표시: what's drawn at prices. */
 const PRICE_MARK_ROWS: ToggleRow[] = [
   { key: 'lastPriceLine', label: 'settingLastPrice' },

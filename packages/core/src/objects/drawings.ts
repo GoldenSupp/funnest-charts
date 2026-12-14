@@ -1017,7 +1017,19 @@ export class DrawingManager {
     } else {
       const dx = x - drag.x;
       const dy = y - drag.y;
-      d.points = drag.origin.map(([ox, oy]) => c.pointAt(ox + dx, oy + dy));
+      // Moved whole: only the point nearest where it was grabbed takes the magnet, and every point
+      // moves by the same amount — a rectangle or a Fibonacci keeps its shape whatever candle it
+      // lands on (each point snapping on its own bent it; members asked, 2026-12-14).
+      let ref = 0;
+      let nearest = Infinity;
+      drag.origin.forEach(([ox, oy], i) => {
+        const dist = (ox - drag.x) ** 2 + (oy - drag.y) ** 2;
+        if (dist < nearest) (nearest = dist), (ref = i);
+      });
+      const [rx, ry] = drag.origin[ref] ?? [drag.x, drag.y];
+      const snapped = c.pointAt(rx + dx, ry + dy);
+      const shift = c.priceToY(snapped.price) - (ry + dy);
+      d.points = drag.origin.map(([ox, oy], i) => (i === ref ? snapped : { time: c.pointAt(ox + dx, oy + dy).time, price: c.snapPrice(c.yToPrice(oy + dy + shift)) }));
     }
     this.onChange('preview');
   }

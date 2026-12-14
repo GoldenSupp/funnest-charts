@@ -123,6 +123,11 @@ export interface ChartSettings {
    * it and trend lines keep their angle. The price axis doesn't fit itself to the candles meanwhile.
    */
   lockRatio: boolean;
+  /**
+   * 눈금 뒤집기 (TradingView's "invert scale", Alt+I there): the price pane upside down — higher
+   * prices lower on the screen. Panes below the candles stay as they are.
+   */
+  invertScale: boolean;
   /** Up/down candle colors; null follows the theme. */
   upColor: string | null;
   downColor: string | null;
@@ -271,6 +276,7 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   ohlcValues: 'auto',
   lockView: false,
   lockRatio: false,
+  invertScale: false,
   upColor: null,
   downColor: null,
   background: null,

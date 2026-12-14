@@ -183,3 +183,20 @@ describe('time ticks', () => {
     expect(ticks.some((t) => t.label === '10일')).toBe(true);
   });
 });
+
+describe('눈금 뒤집기 (invertScale, 2026-12-14)', () => {
+  it('higher prices lower on the screen; y → price round-trips; a drag moves the content the way the finger goes', () => {
+    const s = new PriceScale({ top: 0, bottom: 0 });
+    s.height = 100;
+    s.setRange(0, 100);
+    expect(s.priceToY(100)).toBeCloseTo(0);
+    s.inverted = true;
+    expect(s.priceToY(100)).toBeCloseTo(100);
+    expect(s.priceToY(0)).toBeCloseTo(0);
+    expect(s.yToPrice(s.priceToY(37))).toBeCloseTo(37);
+    // Dragged down by 10 px: the price that was at y=50 is now at y=60.
+    const p = s.yToPrice(50);
+    s.pan(10);
+    expect(s.priceToY(p)).toBeCloseTo(60);
+  });
+});

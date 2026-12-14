@@ -216,6 +216,25 @@ describe('DrawingManager', () => {
     expect(m.textEditable(m.drawings[0]!.id)).toBe(false);
   });
 
+  it('moved whole with the magnet on, a drawing keeps its shape: one point snaps, the rest move with it (2026-12-14)', () => {
+    // A magnet that puts any point on the nearest multiple of 50 (as candles' OHLC would).
+    const magnet: PaneCoords = { ...coords, pointAt: (x, y) => ({ time: Math.round(x / 10) * 1000, price: Math.round((1000 - y) / 50) * 50 }) };
+    const m = new DrawingManager(() => {});
+    m.setTool('trendline');
+    m.createAt(coords, 100, 500);
+    m.createAt(coords, 300, 420);
+    const d = m.drawings[0]!;
+    expect(d.points.map((p) => p.price)).toEqual([500, 580]);
+    m.beginDrag(magnet, d.id, 'body', 110, 497);
+    m.dragTo(magnet, 160, 460);
+    m.endDrag(true);
+    const [a, b] = m.drawings[0]!.points;
+    // The grabbed end snapped (500 + 37 → 550); the other moved the same: the 80 between them stays.
+    expect(a!.price).toBe(550);
+    expect(b!.price - a!.price).toBe(80);
+    expect(b!.time - a!.time).toBe(20_000);
+  });
+
   it('locked drawings select but do not drag', () => {
     const m = new DrawingManager(() => {});
     m.setTool('trendline');

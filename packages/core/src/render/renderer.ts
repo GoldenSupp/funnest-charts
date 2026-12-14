@@ -247,8 +247,9 @@ function drawCandles(ctx: CanvasRenderingContext2D, dpr: number, m: RenderModel,
       const bar = bars[i]!;
       const left = Math.round(timeScale.indexToX(i) * dpr) - half;
       if (part === 'all' || part === 'wick') {
-        const yHigh = y(bar.high);
-        const yLow = y(bar.low);
+        // Top and bottom of the wick on screen (눈금 뒤집기 puts the high at the bottom).
+        const yHigh = Math.min(y(bar.high), y(bar.low));
+        const yLow = Math.max(y(bar.high), y(bar.low));
         ctx.rect(left, yHigh, wick, Math.max(1, yLow - yHigh));
       }
       if (part === 'wick') continue;
@@ -417,8 +418,8 @@ function drawHollowCandles(ctx: CanvasRenderingContext2D, dpr: number, m: Render
       const yClose = y(bar.close);
       const top = Math.min(yOpen, yClose);
       const bottom = Math.max(yOpen, yClose);
-      const yHigh = y(bar.high);
-      const yLow = y(bar.low);
+      const yHigh = Math.min(y(bar.high), y(bar.low));
+      const yLow = Math.max(y(bar.high), y(bar.low));
       // The wick above and below the body (not through a hollow one).
       if (body > wick) {
         ctx.rect(left, yHigh, wick, Math.max(0, top - yHigh));
@@ -459,8 +460,8 @@ function drawOhlcBars(ctx: CanvasRenderingContext2D, dpr: number, m: RenderModel
       const bar = bars[i]!;
       if (bar.close >= bar.open !== up) continue;
       const left = Math.round(timeScale.indexToX(i) * dpr) - half;
-      const yHigh = y(bar.high);
-      ctx.rect(left, yHigh, wick, Math.max(1, y(bar.low) - yHigh));
+      const yHigh = Math.min(y(bar.high), y(bar.low));
+      ctx.rect(left, yHigh, wick, Math.max(1, Math.max(y(bar.high), y(bar.low)) - yHigh));
       if (body <= wick) continue;
       ctx.rect(left - tick, y(bar.open) - half, tick, wick);
       ctx.rect(left + wick, y(bar.close) - half, tick, wick);

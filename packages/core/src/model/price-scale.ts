@@ -18,6 +18,8 @@ export type PriceScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
 export class PriceScale {
   height = 0;
   mode: PriceScaleMode = 'normal';
+  /** Upside down: higher prices lower on the screen (눈금 뒤집기). */
+  inverted = false;
   /** Pixels reserved at the top for overlays (e.g. a legend); margins apply below it. */
   insetTop = 0;
   autoScale = true;
@@ -73,13 +75,15 @@ export class PriceScale {
   priceToY(price: number): number {
     const lo = this.toAxis(this.lo);
     const hi = this.toAxis(this.hi);
-    return this.innerTop + ((hi - this.toAxis(price)) / (hi - lo)) * this.innerHeight;
+    const v = this.toAxis(price);
+    return this.innerTop + ((this.inverted ? v - lo : hi - v) / (hi - lo)) * this.innerHeight;
   }
 
   yToPrice(y: number): number {
     const lo = this.toAxis(this.lo);
     const hi = this.toAxis(this.hi);
-    return this.fromAxis(hi - ((y - this.innerTop) / this.innerHeight) * (hi - lo));
+    const f = ((y - this.innerTop) / this.innerHeight) * (hi - lo);
+    return this.fromAxis(this.inverted ? lo + f : hi - f);
   }
 
   /** Sets the range in axis space (log prices in log mode). */
@@ -117,7 +121,8 @@ export class PriceScale {
   pan(dy: number): void {
     const lo = this.toAxis(this.lo);
     const hi = this.toAxis(this.hi);
-    const delta = (dy / this.innerHeight) * (hi - lo);
+    // Upside down, moving the content down shows higher prices, not lower.
+    const delta = ((this.inverted ? -dy : dy) / this.innerHeight) * (hi - lo);
     this.setAxisRange(lo + delta, hi + delta);
     this.autoScale = false;
   }
@@ -135,7 +140,7 @@ export function logTicks(scale: PriceScale, spacing: number, minStep = 0): numbe
   for (let y = scale.height - spacing / 2; y > 0; y -= spacing) {
     const raw = scale.yToPrice(y);
     if (!(raw > 0)) continue;
-    const local = scale.yToPrice(y - spacing) - raw;
+    const local = Math.abs(scale.yToPrice(y - spacing) - raw);
     const mag = 10 ** Math.floor(Math.log10(local));
     let step = NICE_MULTIPLIERS.map((m) => m * mag).find((s) => s >= local * 0.75) ?? 10 * mag;
     if (minStep > 0) step = Math.max(minStep, Math.round(step / minStep) * minStep);
