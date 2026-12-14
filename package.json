@@ -27,5 +27,10 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/funnest-xyz/funnest-charts.git"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn@<7.1.1": "^7.1.1"
+    }
   }
 }
