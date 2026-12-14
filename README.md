@@ -142,6 +142,16 @@ Bump the versions in `packages/*/package.json`, commit, then push a tag such as 
   </picture>
 </a>
 
+## npm Downloads
+
+<a href="https://www.npmjs.com/package/@funnest/charts">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/funnest-xyz/funnest-charts/stats/npm-downloads-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/funnest-xyz/funnest-charts/stats/npm-downloads.svg" />
+    <img alt="Funnest Charts npm downloads" src="https://raw.githubusercontent.com/funnest-xyz/funnest-charts/stats/npm-downloads.svg" width="800" />
+  </picture>
+</a>
+
 ## License
 
 Code is [Apache-2.0](LICENSE), with the attribution notice in [NOTICE](NOTICE): products that include it show "Charts by Funnest" and a link on or next to every chart (the logo badge does this).\

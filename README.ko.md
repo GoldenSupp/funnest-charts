@@ -141,6 +141,16 @@ pnpm build
   </picture>
 </a>
 
+## npm 다운로드
+
+<a href="https://www.npmjs.com/package/@funnest/charts">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/funnest-xyz/funnest-charts/stats/npm-downloads-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/funnest-xyz/funnest-charts/stats/npm-downloads.svg" />
+    <img alt="Funnest Charts npm 다운로드 수 변화" src="https://raw.githubusercontent.com/funnest-xyz/funnest-charts/stats/npm-downloads.svg" width="800" />
+  </picture>
+</a>
+
 ## 라이선스
 
 코드는 [Apache-2.0](LICENSE)이고, [NOTICE](NOTICE)의 표시 의무가 함께 있어요. 넣어 쓰는 서비스는 차트마다 "Charts by Funnest"와 링크를 보여야 해요(로고를 켜 두면 돼요).\

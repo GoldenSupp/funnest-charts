@@ -1,0 +1,40 @@
+# The README's npm downloads chart (scripts/npm-downloads.mjs: every @funnest/charts* package added
+# up, light and dark), once a day. It goes to the `stats` branch as one commit replaced each day, so
+# main's history stays free of it. Only the public npm API; the token only pushes that branch.
+name: npm downloads
+
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: npm-downloads
+  cancel-in-progress: true
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/npm-downloads.mjs stats
+      - name: Publish to the stats branch
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd stats
+          git init -q -b stats
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add npm-downloads.svg npm-downloads-dark.svg
+          git commit -q -m "npm downloads $(date -u +%F)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" stats
