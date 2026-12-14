@@ -25,10 +25,6 @@ export function App() {
 
   return (
     <div className="page">
-      <header>
-        <strong>키움 REST API × Funnest Charts</strong>
-        <span>국내 주식 · 실시간 체결 · 조회 전용</span>
-      </header>
       {problem && (
         <p className="problem" role="alert">
           {problem}
