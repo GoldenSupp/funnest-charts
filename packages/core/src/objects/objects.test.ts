@@ -150,6 +150,30 @@ describe('DrawingManager', () => {
     expect(m.tool).toBeNull();
   });
 
+  it('a brush starts with the color and width it was last left with', () => {
+    const brush: DrawingDefinition = { type: 'brush', name: { ko: 'b', en: 'b' }, clicks: 2, freehand: true, keepArmed: true, distance: () => 99, render: () => {} };
+    const m = new DrawingManager(() => {}, drawingRegistry([brush]));
+    const stroke = (y: number) => {
+      m.createAt(coords, 100, y);
+      for (let x = 101; x <= 120; x++) m.previewAt(coords, x, y);
+      m.releaseAt(coords, 120, y, true);
+    };
+    m.setTool('brush');
+    stroke(500);
+    m.update(m.drawings[0]!.id, { color: '#F04452', style: { width: 4 } });
+    stroke(400);
+    expect(m.drawings[1]!.color).toBe('#F04452');
+    expect(m.drawings[1]!.style?.width).toBe(4);
+    // Restored from storage (setDrawingDefaults): the first stroke of the session has it too.
+    const again = new DrawingManager(() => {}, drawingRegistry([brush]));
+    again.defaults = { brush: { color: '#3182F6' } };
+    again.setTool('brush');
+    again.createAt(coords, 100, 500);
+    for (let x = 101; x <= 120; x++) again.previewAt(coords, x, 500);
+    again.releaseAt(coords, 120, 500, true);
+    expect(again.drawings[0]!.color).toBe('#3182F6');
+  });
+
   it('keepArmed: a brush stays armed stroke after stroke; transient: a ruler goes with the next clear', () => {
     const brush: DrawingDefinition = { type: 'brush', name: { ko: 'b', en: 'b' }, clicks: 2, freehand: true, keepArmed: true, distance: () => 99, render: () => {} };
     const ruler: DrawingDefinition = { type: 'ruler', name: { ko: 'r', en: 'r' }, clicks: 2, transient: true, distance: () => 99, render: () => {} };

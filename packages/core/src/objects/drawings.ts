@@ -808,6 +808,12 @@ export class DrawingManager {
     return def.create ? def.create(full, c) : full;
   }
 
+  /** The color and style a tool was last left with: a new drawing of it starts with them (brushes too). */
+  private lastLook(type: DrawingType): Pick<Drawing, 'color' | 'style'> {
+    const last = this.defaults[type];
+    return { ...(last?.color ? { color: last.color } : {}), ...(last?.style ? { style: rememberedStyle(last.style) } : {}) };
+  }
+
   /** A press with a tool armed. `place`: the pane it starts on, when it isn't the price pane. */
   createAt(c: PaneCoords, x: number, y: number, place?: DrawingPlace): void {
     const def = this.tool ? this.registry.get(this.tool) : undefined;
@@ -817,16 +823,15 @@ export class DrawingManager {
     if (def.freehand) {
       // A brush: the first press starts it, a second click (or the release after a drag) ends it.
       if (this.draft) return this.finish();
-      this.draft = { drawing: { id: newId('d'), type: def.type, points: [point], ...at }, placed: [point] };
+      this.draft = { drawing: { id: newId('d'), type: def.type, points: [point], ...at, ...this.lastLook(def.type) }, placed: [point] };
       this.freehandLast = [x, y];
       this.onChange('preview');
       return;
     }
     if (!this.draft) {
       const placed = [point];
-      const last = this.defaults[def.type];
       this.draft = {
-        drawing: { id: newId('d'), type: def.type, points: this.expand(def, placed, c), ...at, ...(last?.color ? { color: last.color } : {}), ...(last?.style ? { style: rememberedStyle(last.style) } : {}) },
+        drawing: { id: newId('d'), type: def.type, points: this.expand(def, placed, c), ...at, ...this.lastLook(def.type) },
         placed,
       };
       if (def.clicks <= 1 && !def.open) this.finish();
