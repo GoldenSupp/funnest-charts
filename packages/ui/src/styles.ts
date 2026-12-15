@@ -788,14 +788,18 @@ const CSS = /* css */ `
 .fnc-goto-dialog .fnc-goto-today { flex: none; width: auto; white-space: nowrap; height: 36px; padding: 0 16px; border-radius: var(--fnc-radius); background: var(--fnc-surface); font-weight: 600; }
 .fnc-goto-dialog .fnc-goto-go { flex: 1; height: 36px; }
 
-/* The + on the price axis at the crosshair price, and its menu (mouse only). */
+/* The + on the price axis at the crosshair price, and its menu (a phone's: larger, on a long-press crosshair). */
 .fnc-axis-plus { position: absolute; z-index: 25; }
 .fnc-axis-plus-btn { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; background: var(--fnc-bg); color: var(--fnc-text-2); box-shadow: 0 0 0 1px var(--fnc-border); }
 .fnc-axis-plus-btn:hover, .fnc-axis-plus-btn[aria-expanded="true"] { color: var(--fnc-text); background: var(--fnc-surface); }
 .fnc-axis-plus-menu { position: absolute; top: 26px; left: auto; right: 0; min-width: 200px; white-space: nowrap; }
 @media (hover: none) {
-  .fnc-axis-plus { display: none; }
+  .fnc-axis-plus:not(.is-touch) { display: none; }
 }
+.fnc-axis-plus.is-touch .fnc-axis-plus-btn { position: relative; width: 32px; height: 32px; border-radius: 10px; color: var(--fnc-text); }
+.fnc-axis-plus.is-touch .fnc-axis-plus-btn::after { content: ''; position: absolute; inset: -6px; }
+.fnc-axis-plus.is-touch .fnc-axis-plus-menu { top: 36px; }
+.fnc-axis-plus.is-touch .fnc-menu-item { min-height: 44px; }
 .fnc-selbar-action.is-text { width: auto; padding: 0 8px; font-size: 12px; font-weight: 600; }
 .fnc-selbar-action.is-on { color: var(--fnc-accent); }
 /* 삭제 turns red and 알림 yellow under the mouse. */

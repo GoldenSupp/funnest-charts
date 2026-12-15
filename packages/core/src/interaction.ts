@@ -103,7 +103,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
  *
  * Desktop: hover = crosshair, drag = pan, wheel = zoom (trackpad pinch too), horizontal wheel = pan,
  *          axis drag = axis scale, double-click = reset.
- * Touch:   drag = pan with inertia, pinch = zoom, long-press = crosshair (magnet to close unless settings.touchCrosshairSnap is off),
+ * Touch:   drag = pan with inertia, pinch = zoom, long-press = crosshair (it stays when the finger lifts, until the next touch; magnet to close unless settings.touchCrosshairSnap is off),
  *          double-tap = reset. Vertical swipes are left to the page (`touch-action: pan-y`).
  *          A drawing moves only once tapped (selected), as on TradingView: a drag over one that
  *          isn't selected pans the chart.
@@ -117,6 +117,13 @@ export class Interaction {
   private last: Point = { x: 0, y: 0 };
   private region: HitRegion = { area: 'none', pane: null };
   private longPressTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * A long-press crosshair stays after the finger lifts (as on TradingView's app): its price can be
+   * read, and the + at the price axis pressed (an alert there). The next touch takes it away — that
+   * touch does nothing else unless it moves (a pan).
+   */
+  private stuck = false;
+  private dismissing = false;
   private samples: { t: number; x: number }[] = [];
   private kineticFrame = 0;
   /** 부드러운 스크롤·확대: wheel zoom (log factor) and scroll (px) still to apply, eased in per frame. */
@@ -181,6 +188,12 @@ export class Interaction {
     this.pointers.set(e.pointerId, p);
     this.el.setPointerCapture?.(e.pointerId);
     this.touch = e.pointerType !== 'mouse';
+    this.dismissing = false;
+    if (this.stuck) {
+      this.stuck = false;
+      this.host.clearCrosshair();
+      this.dismissing = true;
+    }
 
     if (this.pointers.size === 2) {
       this.beginPinch();
@@ -310,12 +323,19 @@ export class Interaction {
       this.mode = 'idle';
       return;
     }
+    // The tap that took a stuck crosshair away: only that.
+    const dismissed = this.dismissing && !this.moved && this.mode === 'pending';
+    this.dismissing = false;
     const tapModes: Mode[] = ['pending', 'priceScale', 'timeScale', 'paneResize'];
-    if (this.touch && !this.moved && tapModes.includes(this.mode)) this.handleTap(p);
+    if (!dismissed && this.touch && !this.moved && tapModes.includes(this.mode)) this.handleTap(p);
     // A press on the plot that didn't move: a click (a mouse press starts as a pan, a touch as pending).
-    if (!this.moved && (this.mode === 'pan' || this.mode === 'pending') && this.region.area === 'plot') this.host.plotClick?.(p.x, p.y);
+    if (!dismissed && !this.moved && (this.mode === 'pan' || this.mode === 'pending') && this.region.area === 'plot') this.host.plotClick?.(p.x, p.y);
     if (this.mode === 'pan') this.startKinetic();
-    if (this.mode === 'crosshair') this.host.clearCrosshair();
+    // A finger's crosshair stays where it was let go (see `stuck`); a mouse's follows the mouse.
+    if (this.mode === 'crosshair') {
+      if (this.touch) this.stuck = true;
+      else this.host.clearCrosshair();
+    }
 
     this.mode = 'idle';
     if (!this.touch) this.hover(p);
@@ -332,6 +352,8 @@ export class Interaction {
     }
     if (this.mode === 'object') this.host.objectUp(this.moved);
     if (this.mode === 'crosshair' || this.touch) this.host.clearCrosshair();
+    this.stuck = false;
+    this.dismissing = false;
     this.mode = 'idle';
   }
 

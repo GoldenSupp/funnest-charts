@@ -8,14 +8,15 @@ import { useStore } from '../store.js';
 import { MenuIcon } from './menu-icon.js';
 
 /**
- * The + at the right edge of the plot, on the crosshair's price (mouse only, like most chart
- * sites): a menu of what to do at that price — the app's rows (`priceAxisActions`: an alert…)
- * and a horizontal line. The button holds still while the pointer is on it or its menu is open.
+ * The + at the right edge of the plot, on the crosshair's price: a menu of what to do at that price —
+ * the app's rows (`priceAxisActions`: an alert…) and a horizontal line. The button holds still while
+ * the pointer is on it or its menu is open. On a phone it follows a long-press crosshair (which stays
+ * when the finger lifts, so the + can be tapped — as on TradingView's app), larger for a finger.
  */
 export function PriceAxisPlus({ ctx }: { ctx: WidgetContext }) {
   const s = useStore(ctx.store);
   const t = stringsOf(s);
-  const [at, setAt] = useState<{ y: number; price: number } | null>(null);
+  const [at, setAt] = useState<{ y: number; price: number; touch: boolean } | null>(null);
   const [open, setOpen] = useState(false);
   const held = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -24,7 +25,7 @@ export function PriceAxisPlus({ ctx }: { ctx: WidgetContext }) {
     () =>
       ctx.chart.on('crosshairMove', (info) => {
         if (held.current) return;
-        setAt(info && info.source === 'mouse' && info.pane === 'main' && info.y >= 0 ? { y: info.y, price: info.value } : null);
+        setAt(info && (info.source === 'mouse' || info.source === 'touch') && info.pane === 'main' && info.y >= 0 ? { y: info.y, price: info.value, touch: info.source === 'touch' } : null);
       }),
     [ctx.chart],
   );
@@ -65,9 +66,9 @@ export function PriceAxisPlus({ ctx }: { ctx: WidgetContext }) {
 
   return (
     <div
-      class="fnc-axis-plus"
+      class={`fnc-axis-plus${at.touch ? ' is-touch' : ''}`}
       ref={ref}
-      style={{ left: `${plotWidth - 26}px`, top: `${Math.round(at.y) - 11}px` }}
+      style={at.touch ? { left: `${plotWidth - 38}px`, top: `${Math.round(at.y) - 16}px` } : { left: `${plotWidth - 26}px`, top: `${Math.round(at.y) - 11}px` }}
       onPointerEnter={() => (held.current = true)}
       onPointerLeave={() => !open && (held.current = false)}
     >

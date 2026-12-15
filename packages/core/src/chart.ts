@@ -3734,11 +3734,21 @@ export class Chart {
     const beyond = !snapped && slot !== index;
     const x = this.timeScale.indexToX(beyond ? slot : index);
     const time = beyond ? this.indexToTime(slot) : bar.time;
-    const y = snapped ? this.mainScale.priceToY(bar.close) : py;
+    // A drawing tool armed with the magnet on: the crosshair goes where the point will land (the same
+    // OHLC the press takes, paneCoords().pointAt) — it followed the raw pointer, so near a high the
+    // magnet looked off until the drawing was placed (user report, 2026-12-15).
+    const magnetY = !snapped && this.drawings.tool && this.magnet !== 'off' && slot === index && py <= this.mainScale.height ? this.magnetY(bar, py) : null;
+    const y = snapped ? this.mainScale.priceToY(bar.close) : (magnetY ?? py);
     const pane = this.paneAt(frame, y);
     const raw = pane.scale.yToPrice(y - pane.top);
-    const value = pane.kind === 'main' ? roundToTick(raw, this.tickSize) : raw;
-    return { index, time, bar, value, pane: pane.id, x, y, source: ch.source, snapped };
+    const value = magnetY !== null ? magnetPrice(bar, py, (p) => this.mainScale.priceToY(p), this.magnet)! : pane.kind === 'main' ? roundToTick(raw, this.tickSize) : raw;
+    return { index, time, bar, value, pane: pane.id, x, y, source: ch.source, snapped: snapped || magnetY !== null };
+  }
+
+  /** The magnet's y for a pointer at `y` over `bar` (null: it leaves the point free). */
+  private magnetY(bar: Bar, y: number): number | null {
+    const price = magnetPrice(bar, y, (p) => this.mainScale.priceToY(p), this.magnet);
+    return price === null ? null : this.mainScale.priceToY(price);
   }
 
   /** The bar containing `time`, as a crosshair without a price (nothing when it's off the data). */
