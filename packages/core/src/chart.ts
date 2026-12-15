@@ -1122,7 +1122,7 @@ export class Chart {
     this.setVisibleTimeRange({ from: to - span, to });
   }
 
-  /** Fractional bar index → time, interpolating between bars and extrapolating past either end. */
+  /** Fractional bar index → time, interpolating inside a bar (see barSpan) and extrapolating past either end. */
   private indexToTime(index: number): number {
     const bars = this.store.bars;
     const last = bars.length - 1;
@@ -1130,7 +1130,7 @@ export class Chart {
     if (index >= last) return this.timeAfter(bars[last]!.time, index - last);
     const i = Math.floor(index);
     const a = bars[i]!.time;
-    return a + (bars[i + 1]!.time - a) * (index - i);
+    return a + Math.min(bars[i + 1]!.time - a, this.barSpan()) * (index - i);
   }
 
   /**
@@ -1217,13 +1217,35 @@ export class Chart {
     return guess - timeZoneOffset(guess, zone);
   }
 
-  /** Time → fractional bar index: between bars as the store has them, past the last one by timeAfter(). */
+  /**
+   * Time → fractional bar index: inside a bar, how far into it; in a gap between two bars (a night,
+   * a weekend) the next one's start — a day chart's point (the day's midnight) sits on the day's
+   * first hour bar, not halfway back to the day before. Before the first bar and past the last one,
+   * timeBefore() · timeAfter().
+   */
   private indexOfTimeFloat(time: number): number {
     const last = this.store.last();
     if (last && time > last.time) return this.store.length - 1 + this.barsAfter(last.time, time);
     const first = this.store.at(0);
-    if (first && time < first.time) return -this.barsBefore(first.time, time);
-    return this.store.indexFloatOfTime(time, this.barInterval());
+    if (!first) return Number.NaN;
+    if (time < first.time) return -this.barsBefore(first.time, time);
+    const i = this.store.indexAtOrBefore(time);
+    const a = this.store.at(i)!.time;
+    const next = this.store.at(i + 1);
+    if (!next || time === a) return i;
+    return i + Math.min(1, (time - a) / Math.min(next.time - a, this.barSpan()));
+  }
+
+  /**
+   * How long one bar lasts, for telling a bar from the gap after it (seconds to a day); Infinity
+   * where bars simply follow each other: 2 days and up (a session market's are trading days — a
+   * Friday + Monday bar spans the weekend), weeks and months of uneven length, tick and price bars.
+   */
+  private barSpan(): number {
+    const res = this.resolution;
+    if (!res || this.store instanceof PriceBarStore || tickCount(res) !== null) return Infinity;
+    const ms = resolutionToMs(res);
+    return ms > 0 && ms <= DAY_MS ? ms : Infinity;
   }
 
   /** The selected drawing's points, as the time axis marks them (a horizontal line's time means nothing: none). */
@@ -1237,14 +1259,7 @@ export class Chart {
 
   /** Inverse of indexToTime(). */
   private timeToIndex(time: number): number {
-    const bars = this.store.bars;
-    const last = bars.length - 1;
-    if (time <= bars[0]!.time) return -this.barsBefore(bars[0]!.time, time);
-    if (time >= bars[last]!.time) return last + this.barsAfter(bars[last]!.time, time);
-    const i = this.store.indexAtOrBefore(time);
-    const a = bars[i]!.time;
-    const b = bars[i + 1]!.time;
-    return i + (b > a ? (time - a) / (b - a) : 0);
+    return this.indexOfTimeFloat(time);
   }
 
   /** Snapshot of the chart (without the crosshair) at device resolution. */
