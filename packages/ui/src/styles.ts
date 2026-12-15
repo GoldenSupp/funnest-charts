@@ -790,15 +790,16 @@ const CSS = /* css */ `
 
 /* The + on the price axis at the crosshair price, and its menu (a phone's: larger, on a long-press crosshair). */
 .fnc-axis-plus { position: absolute; z-index: 25; }
-.fnc-axis-plus-btn { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; background: var(--fnc-bg); color: var(--fnc-text-2); box-shadow: 0 0 0 1px var(--fnc-border); }
+/* As tall as the price label beside it (20px, BADGE_HEIGHT), its ring inside: 20px is what shows. */
+.fnc-axis-plus-btn { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 4px; background: var(--fnc-bg); color: var(--fnc-text-2); box-shadow: inset 0 0 0 1px var(--fnc-border); }
 .fnc-axis-plus-btn:hover, .fnc-axis-plus-btn[aria-expanded="true"] { color: var(--fnc-text); background: var(--fnc-surface); }
-.fnc-axis-plus-menu { position: absolute; top: 26px; left: auto; right: 0; min-width: 200px; white-space: nowrap; }
+.fnc-axis-plus-menu { position: absolute; top: 24px; left: auto; right: 0; min-width: 200px; white-space: nowrap; }
 @media (hover: none) {
   .fnc-axis-plus:not(.is-touch) { display: none; }
 }
-.fnc-axis-plus.is-touch .fnc-axis-plus-btn { position: relative; width: 32px; height: 32px; border-radius: 10px; color: var(--fnc-text); }
-.fnc-axis-plus.is-touch .fnc-axis-plus-btn::after { content: ''; position: absolute; inset: -6px; }
-.fnc-axis-plus.is-touch .fnc-axis-plus-menu { top: 36px; }
+/* Touch: drawn as small as with a mouse (32px sat too big beside the axis); the finger gets 44px tall, 38px wide — not over the axis. */
+.fnc-axis-plus.is-touch .fnc-axis-plus-btn { position: relative; color: var(--fnc-text); }
+.fnc-axis-plus.is-touch .fnc-axis-plus-btn::after { content: ''; position: absolute; inset: -12px -4px -12px -14px; }
 .fnc-axis-plus.is-touch .fnc-menu-item { min-height: 44px; }
 .fnc-selbar-action.is-text { width: auto; padding: 0 8px; font-size: 12px; font-weight: 600; }
 .fnc-selbar-action.is-on { color: var(--fnc-accent); }

@@ -3,7 +3,7 @@ import { formatPrice } from '@funnest/charts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ContextMenuItem, WidgetContext } from '../context.js';
 import { stringsOf } from '../i18n.js';
-import { PlusIcon } from '../icons.js';
+import { SmallPlusIcon } from '../icons.js';
 import { useStore } from '../store.js';
 import { MenuIcon } from './menu-icon.js';
 
@@ -68,12 +68,12 @@ export function PriceAxisPlus({ ctx }: { ctx: WidgetContext }) {
     <div
       class={`fnc-axis-plus${at.touch ? ' is-touch' : ''}`}
       ref={ref}
-      style={at.touch ? { left: `${plotWidth - 38}px`, top: `${Math.round(at.y) - 16}px` } : { left: `${plotWidth - 26}px`, top: `${Math.round(at.y) - 11}px` }}
+      style={{ left: `${plotWidth - 24}px`, top: `${Math.round(at.y) - 10}px` }}
       onPointerEnter={() => (held.current = true)}
       onPointerLeave={() => !open && (held.current = false)}
     >
       <button class="fnc-axis-plus-btn" data-tip={t.atThisPrice} aria-label={t.atThisPrice} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <PlusIcon />
+        <SmallPlusIcon />
       </button>
       {open && (
         <div class="fnc-menu fnc-axis-plus-menu" role="menu">
