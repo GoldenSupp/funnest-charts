@@ -165,6 +165,10 @@ export function IndicatorSettings({ ctx, id, Dialog }: { ctx: WidgetContext; id:
   const probe = def.compute([], config.params);
   const hasLevels = !!probe.levels?.length;
   const hasFill = !!probe.fill || !!probe.fills?.length;
+  // A band with a second color where it turns over (일목 구름: 양운 / 음운): both colors offered.
+  const downFill = [probe.fill, ...(probe.fills ?? [])].find((f) => f?.downColor)?.downColor;
+  // A two-color band (cloud) is drawn at 16% (29); one with alpha keeps it.
+  const shade = (c: string | undefined) => (/^#[0-9a-f]{8}$/i.test(c ?? '') ? c! : /^#[0-9a-f]{6}$/i.test(c ?? '') ? `${c}${downFill ? '29' : '26'}` : '#3182f626');
   const chartMs = (() => {
     try {
       return resolutionToMs(resolution);
@@ -427,8 +431,15 @@ export function IndicatorSettings({ ctx, id, Dialog }: { ctx: WidgetContext; id:
                 {hasFill && (
                   <div class="fnc-row">
                     <input type="checkbox" class="fnc-check" checked={display.fill !== false} aria-label={t.fillBand} onChange={(e) => setD({ fill: e.currentTarget.checked ? undefined : false })} />
-                    <span class="fnc-row-label fnc-row-label-wide">{t.fillBand}</span>
-                    <ColorField t={t} value={display.fillColor ?? (/^#[0-9a-f]{6}$/i.test(probe.fill?.color ?? '') ? `${probe.fill!.color}26` : '#3182f626')} label={t.color} onChange={(fillColor) => setD({ fillColor })} />
+                    <span class="fnc-row-label fnc-row-label-wide">{downFill ? t.fillBandUp : t.fillBand}</span>
+                    <ColorField t={t} value={display.fillColor ?? shade(probe.fill?.color ?? probe.fills?.[0]?.color)} label={downFill ? t.fillBandUp : t.color} onChange={(fillColor) => setD({ fillColor })} />
+                  </div>
+                )}
+                {hasFill && downFill && (
+                  <div class="fnc-row">
+                    <span class="fnc-check-space" />
+                    <span class="fnc-row-label fnc-row-label-wide">{t.fillBandDown}</span>
+                    <ColorField t={t} value={display.fillDownColor ?? shade(downFill)} label={t.fillBandDown} onChange={(fillDownColor) => setD({ fillDownColor })} />
                   </div>
                 )}
               </>

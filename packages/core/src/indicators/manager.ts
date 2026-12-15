@@ -11,7 +11,7 @@ export { intervalUnit, shownOnInterval, type IntervalUnit, type IntervalVisibili
 export function hiddenOutput(out: IndicatorOutput): IndicatorOutput {
   return { series: [], precision: out.precision, ...(out.range ? { range: out.range } : {}), ...(out.scale ? { scale: out.scale } : {}), ...(out.zero !== undefined ? { zero: out.zero } : {}) };
 }
-import { INDICATORS, maLines, type IndicatorDefinition, type IndicatorOutput, type IndicatorParams, type IndicatorScale, type IndicatorSeries, type IndicatorType, type SeriesStyle } from './definitions.js';
+import { INDICATORS, maLines, type IndicatorDefinition, type IndicatorFill, type IndicatorOutput, type IndicatorParams, type IndicatorScale, type IndicatorSeries, type IndicatorType, type SeriesStyle } from './definitions.js';
 
 /** How an indicator shows (its 모습 · 보임 settings beyond each line's own style). */
 export interface IndicatorDisplay {
@@ -32,6 +32,11 @@ export interface IndicatorDisplay {
   /** The band between its lines (Bollinger). Default true. */
   fill?: boolean;
   fillColor?: string;
+  /**
+   * Where the band turns over (a fill with `downColor`: the Ichimoku cloud's 음운, span 2 above
+   * span 1). `fillColor` is then the other stretch's (양운) only, so the two stay apart.
+   */
+  fillDownColor?: string;
   /** 보임: which intervals it shows on (omitted: all). */
   intervals?: IntervalVisibility;
 }
@@ -334,9 +339,16 @@ export class IndicatorManager {
     if (d.fill === false) {
       delete output.fill;
       delete output.fills;
-    } else if (d.fillColor) {
-      if (output.fill) output.fill = { ...output.fill, color: d.fillColor, ...(output.fill.downColor ? { downColor: d.fillColor } : {}) };
-      if (output.fills) output.fills = output.fills.map((f) => ({ ...f, color: d.fillColor! }));
+    } else if (d.fillColor || d.fillDownColor) {
+      // One color for the band; a band with a turned-over color keeps its own for that (it used to
+      // take the same one, and a recolored cloud's 양운 and 음운 looked alike — 2026-12-16).
+      const recolor = <F extends IndicatorFill>(f: F): F => ({
+        ...f,
+        ...(d.fillColor ? { color: d.fillColor } : {}),
+        ...(f.downColor && d.fillDownColor ? { downColor: d.fillDownColor } : {}),
+      });
+      if (output.fill) output.fill = recolor(output.fill);
+      if (output.fills) output.fills = output.fills.map(recolor);
     }
     this.cache.set(cfg.id, { key, output });
     return output;

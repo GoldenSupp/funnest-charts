@@ -894,6 +894,8 @@ const CSS = /* css */ `
 .fnc-row-label { width: 44px; flex: none; font-size: 13px; color: var(--fnc-text-2); white-space: nowrap; }
 .fnc-row-label-wide { width: 88px; }
 .fnc-check { width: 18px; height: 18px; flex: none; accent-color: var(--fnc-accent); margin: 0; cursor: pointer; }
+/* A row under a checked one (배경 · 하락): lines up with the row above's label. */
+.fnc-check-space { width: 18px; flex: none; }
 .fnc-color {
   width: 32px;
   height: 32px;

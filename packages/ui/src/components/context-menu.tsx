@@ -77,7 +77,8 @@ export function ContextMenu({ ctx }: { ctx: WidgetContext }) {
   }
   // 이 칸 전체 화면 (also a double-click on the pane); while one is, the menu offers the way back.
   const big = ctx.chart.maximizedPane;
-  if (big !== null) items.push({ label: t.restoreLowerPane, icon: 'minimize', onSelect: () => ctx.chart.maximizePane(null) });
+  // Shown as on (as 자동 맞춤 is), so the way out stands out — people got stuck in it (2026-12-16).
+  if (big !== null) items.push({ label: t.restoreLowerPane, icon: 'minimize', checked: true, onSelect: () => ctx.chart.maximizePane(null) });
   else if (target.pane !== 'main') {
     const pane = target.pane;
     items.push({ label: t.maximizeLowerPane, icon: 'maximize', onSelect: () => ctx.chart.maximizePane(pane) });

@@ -25,6 +25,11 @@ const FONT_PX: Record<MarkSize, number> = { tiny: 9, small: 10, normal: 11, larg
 const MARK_PX: Record<MarkSize, number> = { tiny: 3, small: 4.5, normal: 6, large: 9 };
 /** Fills / backgrounds / box fills without their own alpha are painted this see-through. */
 const FILL_ALPHA = 0.07;
+/**
+ * A band with two colors (a cloud: 일목 양운 / 음운) is shaded deeper, so its two stretches tell
+ * apart — at 7% a blue 음운 was all but invisible next to a red 양운 (2026-12-16).
+ */
+const CLOUD_ALPHA = 0.16;
 const SHADE_ALPHA = 0.15;
 
 interface Ctx {
@@ -268,7 +273,7 @@ function drawFill(c: Ctx, output: IndicatorOutput, fill: IndicatorFill): void {
     const end = i <= f1 && valid(i) ? i + 1 : i;
     if (end - start < 2) continue;
     const resolved = c.color(color, color);
-    ctx.globalAlpha = hasAlpha(resolved) ? 1 : FILL_ALPHA;
+    ctx.globalAlpha = hasAlpha(resolved) ? 1 : fill.downColor ? CLOUD_ALPHA : FILL_ALPHA;
     ctx.fillStyle = resolved;
     ctx.beginPath();
     for (let j = start; j < end; j++) ctx.lineTo(c.x(j + shift), c.y(upper[j]!));
