@@ -613,6 +613,8 @@ export class Chart {
     this.win = this.doc.defaultView ?? window;
     this.root = this.doc.createElement('div');
     this.root.className = 'fnc-chart';
+    // Not for page translators: one swaps text nodes for its own, and live text would freeze.
+    this.root.translate = false;
     Object.assign(this.root.style, {
       position: 'relative',
       width: '100%',

@@ -18,6 +18,7 @@ export function usePageLayer(anchor: { current: HTMLElement | null }, settings?:
     const doc = at.ownerDocument;
     const el = doc.createElement('div');
     el.className = 'fnc-root fnc-layer';
+    el.translate = false; // as the widget's root (shell.ts): a translator would freeze live text
     (doc.fullscreenElement ?? doc.body).appendChild(el);
     // The dialog lives outside the widget: its [data-tip] hints need their own tip.
     const unbindTips = bindTooltips(el);

@@ -241,6 +241,10 @@ export function createShell(container: HTMLElement, options: ShellOptions): Shel
   let theme = resolveTheme();
 
   const root = div('fnc-root', container);
+  // A page translator (Chrome's, Edge's…) swaps text nodes for its own: the legend and every other
+  // live label would then stay frozen on the values of the moment it ran (and read "1米" for 1m).
+  // The chart's words come in its own locale; its numbers are left alone.
+  root.translate = false;
   const applyScheme = () => {
     root.dataset.colorScheme = isDark() ? 'dark' : 'light';
     root.style.colorScheme = isDark() ? 'dark' : 'light';
