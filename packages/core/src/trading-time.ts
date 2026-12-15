@@ -39,15 +39,18 @@ export function parseSession(session: string): Session | null {
 const isoWeekday = (d: number) => ((((d + 3) % 7) + 7) % 7) + 1;
 
 /**
- * The clock for bars of `step` ms on a session market, phased like `anchor` (a bar time the feed
- * gave). Intraday: each trading day's session cut into bars from its open, on the anchor's grid (a
- * 09:30 open on an hourly grid: 09:30, 10:00, 11:00…; the last one shorter). Days (`step` 1–6 days):
- * one bar a trading day at the anchor's time of day, `step / DAY` of them a bar. Longer (weeks,
- * months) or a market open every day: null (the calendar already counts those right).
+ * The clock for bars of `step` ms on a session market. Each trading day holds the bars the feed
+ * makes in a day, learned from `times` (loaded bar times): a time of day kept if bars start there on
+ * at least 2 days (1 in 5 of those seen), so a stray bar (a live one stamped 09:57) or a day's gap
+ * leaves it alone. That keeps mixed grids as the feed has them: US hours with extended trading on
+ * the hour before 09:30 and after 16:00 but on :30 in between, KRX with 넥스트레이드's breaks.
+ * Too few days learned: the session cut into bars from its open, on the grid of the last time
+ * given. Days (`step` 1–6 days): one bar a trading day at the bars' time of day, `step / DAY` days a
+ * bar. Weeks, months or a market open every day: null (the calendar already counts those right).
  */
-export function tradingClock(session: string, timeZone: string, step: number, anchor: number): TradingClock | null {
+export function tradingClock(session: string, timeZone: string, step: number, times: readonly number[]): TradingClock | null {
   const s = parseSession(session);
-  if (!s || !(step > 0) || step >= 7 * DAY) return null;
+  if (!s || !(step > 0) || step >= 7 * DAY || times.length === 0) return null;
   const tradingDays: number[] = [];
   for (let m = 0; m < 7; m++) if (s.days.has(isoWeekday(m))) tradingDays.push(m);
   if (tradingDays.length === 0) return null;
@@ -58,31 +61,69 @@ export function tradingClock(session: string, timeZone: string, step: number, an
 
   const local = (t: number) => t + timeZoneOffset(t, timeZone);
   const utc = (l: number) => l - timeZoneOffset(l - timeZoneOffset(l, timeZone), timeZone);
-  const anchorOfDay = (((local(anchor) % DAY) + DAY) % DAY);
+  const ofDay = (l: number) => ((l % DAY) + DAY) % DAY;
+
+  // Times of day the bars start at (local ms after midnight), and on how many days each.
+  const seen = new Map<number, Set<number>>();
+  const days = new Set<number>();
+  for (const t of times) {
+    const l = local(t);
+    const day = Math.floor(l / DAY);
+    days.add(day);
+    const tod = ofDay(l);
+    let on = seen.get(tod);
+    if (!on) seen.set(tod, (on = new Set()));
+    on.add(day);
+  }
+  const lastOfDay = ofDay(local(times[times.length - 1]!));
 
   const daily = step >= DAY;
-  // The day starts at the session's open (intraday) or at the anchor's time of day (days).
-  const open = daily ? anchorOfDay : s.open * MINUTE;
-  const length = daily ? DAY : s.length * MINUTE;
-  const slotMs = daily ? DAY : step;
   const perBar = daily ? step / DAY : 1;
-  // The first bar of a day runs to the grid's first line after the open (the whole step when on it).
-  const phase = daily ? 0 : ((((anchorOfDay - open) % step) + step) % step);
-  const first = phase > 0 ? Math.min(phase, length) : Math.min(slotMs, length);
-  const slots = first >= length ? 1 : 1 + Math.ceil((length - first) / slotMs);
-  const slotStart = (j: number) => (j === 0 ? 0 : first + (j - 1) * slotMs);
-  const slotEnd = (j: number) => Math.min(length, j === 0 ? first : first + j * slotMs);
+  // The clock's day starts at the session's open (intraday) or at the bars' time of day (days),
+  // so a day is the trading day the session opened on.
+  let open: number;
+  /** Bar starts and ends, ms after the day's start, oldest first. */
+  let starts: number[];
+  let ends: number[];
+  if (daily) {
+    let best = lastOfDay;
+    let most = 0;
+    for (const [tod, on] of seen) if (on.size > most) [best, most] = [tod, on.size];
+    open = best;
+    starts = [0];
+    ends = [DAY];
+  } else {
+    open = s.open * MINUTE;
+    const length = s.length * MINUTE;
+    const need = Math.max(2, Math.ceil(days.size / 5));
+    const rel = (tod: number) => ofDay(tod - open);
+    starts = days.size >= 2 ? [...seen].filter(([, on]) => on.size >= need).map(([tod]) => rel(tod)).sort((a, b) => a - b) : [];
+    if (starts.length === 0) {
+      // The session cut from its open on the last bar's grid (the first bar runs to the grid's first line).
+      const phase = ofDay(lastOfDay - open) % step;
+      for (let r = 0; r < length; r = r === 0 && phase > 0 ? phase : r + step) starts.push(r);
+    }
+    // A bar ends at the next one's start or after `step` (the session's close for its last one).
+    ends = starts.map((r, j) => Math.min(j + 1 < starts.length ? starts[j + 1]! : DAY, r + step, r < length ? length : DAY));
+  }
+  const slots = starts.length;
 
   const tradingBefore = (d: number) => {
     const q = Math.floor(d / 7);
     return q * perWeek + before[d - q * 7]!;
   };
-  /** Bars into a trading day `r` ms after its open. */
+  /** Bars into a trading day `r` ms after its start: in a bar, how far; between bars, the next one's start. */
   const within = (r: number) => {
-    if (r >= length) return slots;
-    const j = r < first ? 0 : Math.min(slots - 1, 1 + Math.floor((r - first) / slotMs));
-    const a = slotStart(j);
-    return j + (r - a) / (slotEnd(j) - a);
+    let lo = 0;
+    let hi = slots - 1;
+    let j = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid]! <= r) [j, lo] = [mid, mid + 1];
+      else hi = mid - 1;
+    }
+    if (j < 0) return 0;
+    return r >= ends[j]! ? j + 1 : j + (r - starts[j]!) / (ends[j]! - starts[j]!);
   };
 
   return {
@@ -100,8 +141,7 @@ export function tradingClock(session: string, timeZone: string, step: number, an
       const q = Math.floor(k / perWeek);
       const d = q * 7 + tradingDays[k - q * perWeek]!;
       const j = Math.min(slots - 1, Math.floor(rest));
-      const a = slotStart(j);
-      return utc(d * DAY + open + a + (rest - j) * (slotEnd(j) - a));
+      return utc(d * DAY + open + starts[j]! + (rest - j) * (ends[j]! - starts[j]!));
     },
   };
 }

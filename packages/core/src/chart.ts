@@ -450,8 +450,8 @@ export class Chart {
   private readonly overlayLayer: CanvasLayer;
   /** The bars shown: the feed's own, or (renko · kagi · line break · P&F) made from them (PriceBarStore). */
   private store: BarStore = new BarStore();
-  /** sessionClock()'s: whether the bars keep to the session, and the clocks made, for these bars. */
-  private clocks: { key: string; keeps: boolean; byAnchor: Map<number, TradingClock | null> } = { key: '', keeps: false, byAnchor: new Map() };
+  /** sessionClock()'s clock for these bars (null: they don't keep to the session). */
+  private clocks: { key: string; clock: TradingClock | null } = { key: '', clock: null };
   private readonly mainScale = new PriceScale({ top: 0.08, bottom: 0.08 });
   private readonly volumeScale = new PriceScale({ top: 0.2, bottom: 0 });
   /** The visible bars' volume averages, worked out with the frame's scales (autoScale). */
@@ -1139,7 +1139,7 @@ export class Chart {
   private timeAfter(time: number, k: number): number {
     const months = this.monthsPerBar();
     if (!months) {
-      const clock = this.sessionClock(time);
+      const clock = this.sessionClock();
       return clock ? clock.timeAt(clock.barsAt(time) + k) : time + k * this.barInterval();
     }
     const whole = Math.floor(k);
@@ -1151,7 +1151,7 @@ export class Chart {
   private barsAfter(from: number, time: number): number {
     const months = this.monthsPerBar();
     if (!months) {
-      const clock = this.sessionClock(from);
+      const clock = this.sessionClock();
       return clock ? clock.barsAt(time) - clock.barsAt(from) : (time - from) / this.barInterval();
     }
     let k = Math.max(0, Math.floor((time - from) / (31 * DAY_MS * months)));
@@ -1162,22 +1162,22 @@ export class Chart {
 
   /** The time `k` bars before `time` (the first bar loaded), counted like timeAfter() (a month as the bar's length). */
   private timeBefore(time: number, k: number): number {
-    const clock = this.monthsPerBar() ? null : this.sessionClock(time);
+    const clock = this.monthsPerBar() ? null : this.sessionClock();
     return clock ? clock.timeAt(clock.barsAt(time) - k) : time - k * this.barInterval();
   }
 
   /** Inverse of timeBefore(): how many bars before `to` (the first bar loaded) `time` is. */
   private barsBefore(to: number, time: number): number {
-    const clock = this.monthsPerBar() ? null : this.sessionClock(to);
+    const clock = this.monthsPerBar() ? null : this.sessionClock();
     return clock ? clock.barsAt(to) - clock.barsAt(time) : (to - time) / this.barInterval();
   }
 
   /**
    * Bars counted the way the market makes them where the chart has none (see trading-time.ts),
-   * on the grid of `anchor` (a loaded bar): a session market's bars keeping to their session.
-   * null: count on the calendar (a market open round the clock, weeks, tick or price bars).
+   * learned from the loaded bars: a session market's bars keeping to their session. null: count
+   * on the calendar (a market open round the clock, weeks, tick or price bars).
    */
-  private sessionClock(anchor: number): TradingClock | null {
+  private sessionClock(): TradingClock | null {
     const info = this.symbol;
     const res = this.resolution;
     const bars = this.store.bars;
@@ -1187,16 +1187,12 @@ export class Chart {
     if (!parseSession(session ?? '')) return null;
     const key = `${info.symbol}|${session}|${info.timezone}|${res}|${bars.length}|${bars[0]!.time}|${bars[bars.length - 1]!.time}`;
     if (this.clocks.key !== key) {
-      const sample = bars.length > 400 ? [...bars.slice(0, 200), ...bars.slice(-200)] : bars;
-      this.clocks = { key, keeps: barsKeepSession(sample.map((b) => b.time), session, info.timezone, step), byAnchor: new Map() };
+      // The latest bars (and the oldest, for a check of what was loaded before).
+      const sample = (bars.length > 800 ? [...bars.slice(0, 200), ...bars.slice(-600)] : bars).map((b) => b.time);
+      const keeps = barsKeepSession(sample, session, info.timezone, step);
+      this.clocks = { key, clock: keeps ? tradingClock(session, info.timezone, step, sample) : null };
     }
-    if (!this.clocks.keeps) return null;
-    let clock = this.clocks.byAnchor.get(anchor);
-    if (clock === undefined) {
-      clock = tradingClock(session, info.timezone, step, anchor);
-      this.clocks.byAnchor.set(anchor, clock);
-    }
-    return clock;
+    return this.clocks.clock;
   }
 
   /** Months per bar on a monthly chart (1M, 3M…), else 0. */
