@@ -58,7 +58,7 @@ import {
   type LegendRow,
 } from './render/screenshot-legend.js';
 import { alignCloses } from './compare-align.js';
-import { DAY_MS, isIntradayResolution, resolutionLabel, resolutionToMs, tickCount } from './resolution.js';
+import { DAY_MS, delayLabel, isIntradayResolution, resolutionLabel, resolutionToMs, tickCount } from './resolution.js';
 import { sessionEvents, sessionStatus } from './session.js';
 import { lightTheme, type ThemeTokens } from './theme.js';
 import type { Bar, ConnectionState, Datafeed, Footprint, Quote, Resolution, SymbolInfo, TickSize, Unsubscribe } from './types.js';
@@ -1236,7 +1236,9 @@ export class Chart {
 
     const title: LegendGroup[] = [[{ text: symbol.name, color: pal.text, weight: 700 }], [dot]];
     if (this.resolution) title.push([label(resolutionLabel(this.resolution, this.locale))], [dot]);
-    title.push([label(symbol.exchange)], [label(this.formatter.crosshairLabel(Date.now(), true))]);
+    title.push([label(symbol.exchange)]);
+    if (symbol.delayMinutes) title.push([dot], [label(delayLabel(symbol.delayMinutes, this.locale))]);
+    title.push([label(this.formatter.crosshairLabel(Date.now(), true))]);
     const rows: LegendRow[] = [{ groups: title, gap: 6, size: 13, lineHeight: 20 }];
 
     if (bar) {
@@ -3939,7 +3941,7 @@ export class Chart {
         );
       },
       drawingSelected: (hit) => hit.kind === 'drawing' && this.drawings.selectedId === hit.id,
-      drawAt: (x, y) => {
+      drawAt: (x, y, shift) => {
         if (this.replaySelecting) {
           const bars = this.store.bars;
           this.startReplay(bars[Math.min(bars.length - 1, Math.max(0, this.timeScale.xToIndex(x)))]!.time);
@@ -3947,15 +3949,15 @@ export class Chart {
         }
         // The pane of the drawing being placed, else the one pressed on (a pane below the candles too).
         const at = this.drawPane(y);
-        if (at) this.drawings.createAt(at.coords, x, y - at.top, at.place);
+        if (at) this.drawings.createAt(at.coords, x, y - at.top, at.place, shift);
       },
-      drawPreview: (x, y) => {
+      drawPreview: (x, y, shift) => {
         const at = this.replaySelecting ? null : this.drawPane(y);
-        if (at) this.drawings.previewAt(at.coords, x, y - at.top);
+        if (at) this.drawings.previewAt(at.coords, x, y - at.top, shift);
       },
-      drawRelease: (x, y, moved) => {
+      drawRelease: (x, y, moved, shift) => {
         const at = this.replaySelecting ? null : this.drawPane(y);
-        if (at) this.drawings.releaseAt(at.coords, x, y - at.top, moved);
+        if (at) this.drawings.releaseAt(at.coords, x, y - at.top, moved, shift);
       },
       objectDown: (hit, x, y) => {
         // 지우개: a click on a drawing deletes it.
@@ -3973,12 +3975,12 @@ export class Chart {
         else if (hit.kind === 'execution') this.setTooltip(hit.key); // tap shows details on touch
         else if (hit.part === 'line') this.trading.beginDrag(hit.id);
       },
-      objectMove: (x, y) => {
+      objectMove: (x, y, shift) => {
         const hit = this.objectDrag;
         if (!hit) return;
         if (hit.kind === 'drawing') {
           const at = this.drawingAt(hit.id);
-          if (at) this.drawings.dragTo(at.coords, x, y - at.top);
+          if (at) this.drawings.dragTo(at.coords, x, y - at.top, shift);
         }
         else if (hit.kind === 'order' && hit.part === 'line') {
           this.trading.dragTo(roundToTick(this.mainScale.yToPrice(y), this.tickSize));

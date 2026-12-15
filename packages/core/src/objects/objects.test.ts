@@ -285,6 +285,56 @@ describe('DrawingManager', () => {
     ]);
   });
 
+  it('Shift (TradingView): a line goes at a multiple of 45°; an end dragged too; moved whole, only sideways or up and down', () => {
+    const m = new DrawingManager(() => {});
+    // The line being drawn (private: read only here).
+    const next = () => (m as unknown as { draft: { drawing: { points: unknown[] } } }).draft.drawing.points[1];
+    m.setTool('trendline');
+    m.createAt(coords, 100, 500);
+    // Nearly flat: level at the first point's price.
+    m.previewAt(coords, 300, 480, true);
+    expect(next()).toEqual({ time: 30_000, price: 500 });
+    // Nearly upright: the first point's time.
+    m.previewAt(coords, 110, 300, true);
+    expect(next()).toEqual({ time: 10_000, price: 700 });
+    // Let go of Shift: free again.
+    m.previewAt(coords, 110, 300);
+    expect(next()).toEqual({ time: 11_000, price: 700 });
+    // Placed near 45°: on a bar, then back on the 45° line from there.
+    m.createAt(coords, 305, 280, undefined, true);
+    const line = m.drawings[0]!;
+    expect(line.points).toEqual([
+      { time: 10_000, price: 500 },
+      { time: 31_000, price: 710 },
+    ]);
+
+    // An end dragged with Shift: level with the other end.
+    m.beginDrag(coords, line.id, 1, 310, 290);
+    m.dragTo(coords, 330, 470, true);
+    m.endDrag(true);
+    expect(line.points[1]).toEqual({ time: 33_000, price: 500 });
+
+    // Moved whole: sideways keeps every price, up and down keeps every time.
+    m.beginDrag(coords, line.id, 'body', 200, 500);
+    m.dragTo(coords, 260, 485, true);
+    expect(line.points).toEqual([
+      { time: 16_000, price: 500 },
+      { time: 39_000, price: 500 },
+    ]);
+    m.dragTo(coords, 210, 400, true);
+    expect(line.points).toEqual([
+      { time: 10_000, price: 600 },
+      { time: 33_000, price: 600 },
+    ]);
+    m.endDrag(true);
+
+    // Not a line (a rectangle-like tool, a horizontal line): Shift changes nothing while drawing.
+    m.setTool('fibonacci');
+    m.createAt(coords, 100, 500);
+    m.previewAt(coords, 300, 480, true);
+    expect(next()).toEqual({ time: 30_000, price: 520 });
+  });
+
   it('Esc cancels a draft, then deselects', () => {
     const m = new DrawingManager(() => {});
     m.setTool('trendline');

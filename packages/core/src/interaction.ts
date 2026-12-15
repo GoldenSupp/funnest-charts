@@ -42,11 +42,12 @@ export interface InteractionHost {
   hitObject(x: number, y: number, touch: boolean): ObjectHit | null;
   /** The object is a drawing that is selected now (on touch only a selected drawing is dragged). */
   drawingSelected(hit: ObjectHit): boolean;
-  drawAt(x: number, y: number): void;
-  drawPreview(x: number, y: number): void;
-  drawRelease(x: number, y: number, moved: boolean): void;
+  /** `shift`: Shift is held (TradingView's: a line at a multiple of 45°, a drawing moved only sideways or up and down). */
+  drawAt(x: number, y: number, shift?: boolean): void;
+  drawPreview(x: number, y: number, shift?: boolean): void;
+  drawRelease(x: number, y: number, moved: boolean, shift?: boolean): void;
   objectDown(hit: ObjectHit, x: number, y: number): void;
-  objectMove(x: number, y: number): void;
+  objectMove(x: number, y: number, shift?: boolean): void;
   objectUp(moved: boolean): void;
   /** Mouse hover over an object (or nothing) — e.g. to show a fill tooltip. */
   hoverObject(hit: ObjectHit | null): void;
@@ -137,6 +138,10 @@ export class Interaction {
   /** Touch: the drawing (not selected) under the press. A tap selects it; a drag pans. */
   private tapDrawing: ObjectHit | null = null;
   private readonly cleanups: Array<() => void> = [];
+  /** Shift is held (from the last pointer or key event). */
+  private shift = false;
+  /** Where the mouse last was over the chart (null once it left), to redo a preview when Shift changes. */
+  private mouseAt: Point | null = null;
 
   constructor(
     private readonly host: InteractionHost,
@@ -153,6 +158,26 @@ export class Interaction {
     this.listen('dblclick', this.onDoubleClick);
     this.listen('touchmove', this.onTouchMove, { passive: false });
     this.listen('contextmenu', this.onContextMenu);
+    // Shift pressed or let go without moving the mouse: the line being drawn or moved follows at once.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') this.shiftChanged(e.shiftKey);
+    };
+    const win = this.view();
+    win.addEventListener('keydown', onKey);
+    win.addEventListener('keyup', onKey);
+    this.cleanups.push(() => {
+      win.removeEventListener('keydown', onKey);
+      win.removeEventListener('keyup', onKey);
+    });
+  }
+
+  private shiftChanged(shift: boolean): void {
+    if (shift === this.shift) return;
+    this.shift = shift;
+    const p = this.mode === 'idle' ? this.mouseAt : this.pointers.size === 1 ? this.last : null;
+    if (!p || this.touch) return;
+    if (this.mode === 'draw' || (this.mode === 'idle' && this.host.toolActive() && this.host.hitTest(p.x, p.y).area === 'plot')) this.host.drawPreview(p.x, p.y, shift);
+    else if (this.mode === 'object') this.host.objectMove(p.x, p.y, shift);
   }
 
   destroy(): void {
@@ -185,6 +210,7 @@ export class Interaction {
     this.stopKinetic();
     this.stopEase();
     const p = this.local(e);
+    this.shift = e.shiftKey;
     this.pointers.set(e.pointerId, p);
     this.el.setPointerCapture?.(e.pointerId);
     this.touch = e.pointerType !== 'mouse';
@@ -221,7 +247,7 @@ export class Interaction {
       case 'plot': {
         if (this.host.toolActive()) {
           this.mode = 'draw';
-          this.host.drawAt(p.x, p.y);
+          this.host.drawAt(p.x, p.y, this.shift);
           if (!this.touch) this.host.setCrosshair(p.x, p.y, 'mouse');
           break;
         }
@@ -258,6 +284,8 @@ export class Interaction {
 
   private onPointerMove(e: PointerEvent): void {
     const p = this.local(e);
+    this.shift = e.shiftKey;
+    if (e.pointerType === 'mouse') this.mouseAt = p;
     if (!this.pointers.has(e.pointerId)) {
       if (e.pointerType === 'mouse' && this.mode === 'idle') this.hover(p);
       return;
@@ -270,11 +298,11 @@ export class Interaction {
         this.updatePinch();
         return;
       case 'draw':
-        this.host.drawPreview(p.x, p.y);
+        this.host.drawPreview(p.x, p.y, this.shift);
         if (!this.touch) this.host.setCrosshair(p.x, p.y, 'mouse');
         break;
       case 'object':
-        this.host.objectMove(p.x, p.y);
+        this.host.objectMove(p.x, p.y, this.shift);
         break;
       case 'pending':
         if (!this.moved) return;
@@ -312,7 +340,8 @@ export class Interaction {
       this.endPinch();
       return;
     }
-    if (this.mode === 'draw') this.host.drawRelease(p.x, p.y, this.moved);
+    this.shift = e.shiftKey;
+    if (this.mode === 'draw') this.host.drawRelease(p.x, p.y, this.moved, this.shift);
     if (this.mode === 'object') this.host.objectUp(this.moved);
     // A tap on a drawing that wasn't selected: select it (as a press-and-release on it would).
     const tapped = this.tapDrawing;
@@ -358,6 +387,7 @@ export class Interaction {
   }
 
   private onPointerLeave(e: PointerEvent): void {
+    if (e.pointerType === 'mouse') this.mouseAt = null;
     if (e.pointerType === 'mouse' && this.mode === 'idle') {
       this.host.clearCrosshair();
       this.host.hoverObject(null);
@@ -371,7 +401,7 @@ export class Interaction {
     let hovered: ObjectHit | null = null;
     if (region.area === 'plot') {
       if (this.host.toolActive()) {
-        this.host.drawPreview(p.x, p.y);
+        this.host.drawPreview(p.x, p.y, this.shift);
       } else {
         const hit = this.host.hitObject(p.x, p.y, false);
         hovered = hit;

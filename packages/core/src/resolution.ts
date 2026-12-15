@@ -45,6 +45,11 @@ export function isIntradayResolution(resolution: Resolution): boolean {
  * '1' → 1분, '60' → 1시간, '1D' → 일 (short) / 1일 (long), '12M' → 1년.
  * Short labels are for the toolbar chips, long ones for the interval menu.
  */
+/** What the legend says for prices `minutes` behind the exchange: '10분 지연' / '10 min delayed'. */
+export function delayLabel(minutes: number, locale: Locale): string {
+  return locale === 'ko' ? `${minutes}분 지연` : `${minutes} min delayed`;
+}
+
 export function resolutionLabel(resolution: Resolution, locale: Locale, form: 'short' | 'long' = 'short'): string {
   const ticks = tickCount(resolution);
   if (ticks !== null) return locale === 'ko' ? `${ticks}틱` : `${ticks}T`;

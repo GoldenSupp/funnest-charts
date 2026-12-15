@@ -252,6 +252,7 @@ const CSS = /* css */ `
 }
 .fnc-legend-title { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .fnc-legend-title b { color: var(--fnc-text); font-weight: 700; }
+.fnc-legend-delay { padding: 0 6px; border: 1px solid var(--fnc-border); border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
 .fnc-legend-values { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .fnc-legend-values b { font-weight: 600; }
 /* legendValues: 'crosshair' — over the chart while it shows, so it gets a backing. */

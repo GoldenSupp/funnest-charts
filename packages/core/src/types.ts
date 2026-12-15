@@ -44,6 +44,11 @@ export interface SymbolInfo {
   country?: string;
   /** Resolutions this symbol's feed can serve. Others are shown disabled in the UI. */
   supportedResolutions?: Resolution[];
+  /**
+   * Minutes the prices run behind the exchange (a free, delayed source). The legend says so next
+   * to the exchange ('10분 지연' / '10 min delayed'), and so does a saved chart image.
+   */
+  delayMinutes?: number;
 }
 
 /**

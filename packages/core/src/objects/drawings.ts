@@ -668,7 +668,7 @@ export class DrawingManager {
   /** `level`: 수평 맞추기 asked while drawing — the next point stays at the first one's price. */
   private draft: { drawing: Drawing; placed: DrawingPoint[]; level?: boolean } | null = null;
   private freehandLast: [number, number] | null = null;
-  private drag: { id: string; part: 'body' | number; x: number; y: number; origin: [number, number][] } | null = null;
+  private drag: { id: string; part: 'body' | number; x: number; y: number; origin: [number, number][]; start: DrawingPoint[] } | null = null;
 
   constructor(
     private readonly onChange: (change: DrawingsChange) => void,
@@ -814,8 +814,11 @@ export class DrawingManager {
     return { ...(last?.color ? { color: last.color } : {}), ...(last?.style ? { style: rememberedStyle(last.style) } : {}) };
   }
 
-  /** A press with a tool armed. `place`: the pane it starts on, when it isn't the price pane. */
-  createAt(c: PaneCoords, x: number, y: number, place?: DrawingPlace): void {
+  /**
+   * A press with a tool armed. `place`: the pane it starts on, when it isn't the price pane.
+   * `shift`: Shift is held — a line's second point goes at a multiple of 45° from the first.
+   */
+  createAt(c: PaneCoords, x: number, y: number, place?: DrawingPlace, shift = false): void {
     const def = this.tool ? this.registry.get(this.tool) : undefined;
     if (!def) return;
     const point = c.pointAt(x, y);
@@ -856,13 +859,13 @@ export class DrawingManager {
     // a drawing of no size — next to invisible, and next to impossible to pick again to delete.
     const prev = this.draft.placed[this.draft.placed.length - 1]!;
     if (Math.hypot(c.timeToX(prev.time) - x, c.priceToY(prev.price) - y) < CLOSE_PX) return;
-    this.draft.placed.push(this.leveled(point));
+    this.draft.placed.push(this.leveled((shift && this.angledNext(c, x, y)) || point));
     this.draft.drawing.points = this.expand(def, this.draft.placed, c);
     if (this.draft.placed.length >= def.clicks) this.finish();
   }
 
-  /** Moves the not-yet-placed points (live preview while hovering or dragging). */
-  previewAt(c: PaneCoords, x: number, y: number): void {
+  /** Moves the not-yet-placed points (live preview while hovering or dragging). `shift`: as in createAt. */
+  previewAt(c: PaneCoords, x: number, y: number, shift = false): void {
     const draft = this.draft;
     const def = draft && this.registry.get(draft.drawing.type);
     if (!draft || !def) return;
@@ -876,7 +879,8 @@ export class DrawingManager {
       this.onChange('preview');
       return;
     }
-    draft.drawing.points = def.open ? [...draft.placed.map((p) => ({ ...p })), c.pointAt(x, y)] : this.expand(def, [...draft.placed, this.leveled(c.pointAt(x, y))], c);
+    const next = (shift && this.angledNext(c, x, y)) || c.pointAt(x, y);
+    draft.drawing.points = def.open ? [...draft.placed.map((p) => ({ ...p })), c.pointAt(x, y)] : this.expand(def, [...draft.placed, this.leveled(next)], c);
     this.onChange('preview');
   }
 
@@ -884,6 +888,33 @@ export class DrawingManager {
   private leveled(p: DrawingPoint): DrawingPoint {
     const first = this.draft?.level ? this.draft.placed[0] : undefined;
     return first ? { ...p, price: first.price } : p;
+  }
+
+  /**
+   * Shift on a line (TradingView's): the point under (x, y) turned to the nearest multiple of 45°
+   * from `from`, on screen — level, upright or diagonal, as far along as the pointer is.
+   */
+  private angled(c: PaneCoords, from: DrawingPoint, x: number, y: number): DrawingPoint {
+    const ax = c.timeToX(from.time);
+    const ay = c.priceToY(from.price);
+    const step = Math.PI / 4;
+    const turn = Math.round(Math.atan2(y - ay, x - ax) / step) * step;
+    const ux = Math.round(Math.cos(turn) * 1e9) / 1e9;
+    const uy = Math.round(Math.sin(turn) * 1e9) / 1e9;
+    const along = (x - ax) * ux + (y - ay) * uy;
+    // Level: the first point's price; upright: its time.
+    if (uy === 0) return { time: c.pointAt(ax + ux * along, ay).time, price: from.price };
+    if (ux === 0) return { time: from.time, price: c.snapPrice(c.yToPrice(ay + uy * along)) };
+    // Diagonal: the time lands on a bar, then the price is put back on the 45° line from there.
+    const time = c.pointAt(ax + ux * along, ay + uy * along).time;
+    return { time, price: c.snapPrice(c.yToPrice(ay + (c.timeToX(time) - ax) * (uy / ux))) };
+  }
+
+  /** The next point of the line being drawn with Shift held, or null when Shift does nothing to it. */
+  private angledNext(c: PaneCoords, x: number, y: number): DrawingPoint | null {
+    const draft = this.draft;
+    if (!draft || draft.placed.length !== 1 || !this.levelable(draft.drawing.type)) return null;
+    return this.angled(c, draft.placed[0]!, x, y);
   }
 
   /** A line of two points (추세선 and the like): what 수평 맞추기 works on. */
@@ -918,13 +949,13 @@ export class DrawingManager {
   }
 
   /** Pointer released: a drag since the first point places the next one (drag-to-draw). */
-  releaseAt(c: PaneCoords, x: number, y: number, moved: boolean): void {
+  releaseAt(c: PaneCoords, x: number, y: number, moved: boolean, shift = false): void {
     const def = this.draft && this.registry.get(this.draft.drawing.type);
     if (def?.freehand) {
       if (moved && this.draft!.drawing.points.length > 1) this.finish();
       return;
     }
-    if (this.draft && moved) this.createAt(c, x, y);
+    if (this.draft && moved) this.createAt(c, x, y, undefined, shift);
   }
 
   private finish(): void {
@@ -996,10 +1027,14 @@ export class DrawingManager {
     if (!d) return;
     this.select(id);
     if (d.style?.locked) return;
-    this.drag = { id, part, x, y, origin: this.geometry(c, d).points };
+    this.drag = { id, part, x, y, origin: this.geometry(c, d).points, start: d.points.map((p) => ({ ...p })) };
   }
 
-  dragTo(c: PaneCoords, x: number, y: number): void {
+  /**
+   * `shift` (TradingView's): a line's end stays at a multiple of 45° from its other end; a drawing
+   * moved whole goes only sideways or only up and down from where it started, whichever is further.
+   */
+  dragTo(c: PaneCoords, x: number, y: number, shift = false): void {
     const drag = this.drag;
     const d = drag && this.drawings.find((x) => x.id === drag.id);
     if (!drag || !d) return;
@@ -1012,11 +1047,20 @@ export class DrawingManager {
         this.onChange('preview');
         return;
       }
-      d.points[drag.part] = c.pointAt(x, y);
+      const other = d.points[1 - drag.part];
+      d.points[drag.part] = shift && other && d.points.length === 2 && this.levelable(d.type) ? this.angled(c, other, x, y) : c.pointAt(x, y);
       if (def?.constrain) d.points = def.constrain(d.points, drag.part);
     } else {
-      const dx = x - drag.x;
+      let dx = x - drag.x;
       const dy = y - drag.y;
+      const sideways = shift && Math.abs(dx) >= Math.abs(dy);
+      if (sideways) {
+        // Only in time: every price stays as it was (the magnet doesn't move it either).
+        d.points = drag.origin.map(([ox, oy], i) => ({ time: c.pointAt(ox + dx, oy).time, price: drag.start[i]?.price ?? c.yToPrice(oy) }));
+        this.onChange('preview');
+        return;
+      }
+      if (shift) dx = 0;
       // Moved whole: only the point nearest where it was grabbed takes the magnet, and every point
       // moves by the same amount — a rectangle or a Fibonacci keeps its shape whatever candle it
       // lands on (each point snapping on its own bent it; members asked, 2026-12-14).
@@ -1028,8 +1072,10 @@ export class DrawingManager {
       });
       const [rx, ry] = drag.origin[ref] ?? [drag.x, drag.y];
       const snapped = c.pointAt(rx + dx, ry + dy);
-      const shift = c.priceToY(snapped.price) - (ry + dy);
-      d.points = drag.origin.map(([ox, oy], i) => (i === ref ? snapped : { time: c.pointAt(ox + dx, oy + dy).time, price: c.snapPrice(c.yToPrice(oy + dy + shift)) }));
+      const lift = c.priceToY(snapped.price) - (ry + dy);
+      d.points = drag.origin.map(([ox, oy], i) => (i === ref ? snapped : { time: c.pointAt(ox + dx, oy + dy).time, price: c.snapPrice(c.yToPrice(oy + dy + lift)) }));
+      // Only up and down: every time stays as it was.
+      if (shift) d.points = d.points.map((p, i) => ({ ...p, time: drag.start[i]?.time ?? p.time }));
     }
     this.onChange('preview');
   }

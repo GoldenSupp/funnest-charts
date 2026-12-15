@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { formatCompact, formatPrice, type Bar, type IndicatorControl, type IndicatorLegendItem, type LegendItem, type Locale, type TextField } from '@funnest/charts';
+import { delayLabel, formatCompact, formatPrice, type Bar, type IndicatorControl, type IndicatorLegendItem, type LegendItem, type Locale, type TextField } from '@funnest/charts';
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks';
 import type { MultiControls, WidgetContext } from '../context.js';
@@ -477,6 +477,9 @@ function Legend({ ctx }: { ctx: WidgetContext }) {
           <span>{resolutionLabel(s.resolution, s.locale)}</span>
           <span>·</span>
           <span>{s.symbol.exchange}</span>
+          {!!s.symbol.delayMinutes && (
+<span class="fnc-legend-delay">{delayLabel(s.symbol.delayMinutes, s.locale)}</span>
+          )}
           {s.loading && <span class="fnc-spinner" role="status" />}
         </div>
         {values}
