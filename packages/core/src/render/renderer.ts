@@ -740,7 +740,7 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
     }
     ctx.restore();
   }
-  if (m.watermark) drawWatermark(ctx, f, main, m.watermark);
+  if (m.watermark && main.height > 0) drawWatermark(ctx, f, main, m.watermark);
   // 로드 시 그리기 효과: series show only left of this x while they draw in.
   const seriesWidth = f.plotWidth * (m.reveal ?? 1);
 
@@ -861,13 +861,14 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
   // Last price line
   const last = f.settings.lastPriceLine ? (m.lastBar ?? m.bars[m.bars.length - 1]) : undefined;
   const lastColor = last && last.close >= last.open ? pal.up : pal.down;
-  const lastY = last ? main.scale.priceToY(last.close) : NaN;
+  // A lower pane full screen (main.height 0): nothing of the price pane's shows.
+  const lastY = last && main.height > 0 ? main.scale.priceToY(last.close) : NaN;
   if (last && lastY >= 0 && lastY <= main.height) p.hLine(lastY, 0, f.plotWidth, lastColor, DOT);
 
   // Pre-market (orange) / after-hours (purple) price: a dotted line, its word at the right end.
   const ext = f.extendedPrice;
   const extColor = ext?.session === 'pre' ? EXT_PRE : EXT_POST;
-  const extY = ext ? main.scale.priceToY(ext.price) : NaN;
+  const extY = ext && main.height > 0 ? main.scale.priceToY(ext.price) : NaN;
   const extShown = !!ext && extY >= 0 && extY <= main.height;
   if (extShown) {
     p.hLine(extY, 0, f.plotWidth, extColor, DOT);
@@ -943,7 +944,7 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
   // price as it can — the line stays at the price, only its badge steps aside (a horizontal line just
   // above the price was hidden under it, 2026-12-13). Then they stay put for the indicators' labels.
   const objectBadges = placeAxisLabels(
-    badges.map((b) => ({ ...b, y: main.top + Math.min(main.height - BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, b.y)), top: main.top, bottom: main.top + main.height })),
+    (main.height > 0 ? badges : []).map((b) => ({ ...b, y: main.top + Math.min(main.height - BADGE_HEIGHT / 2, Math.max(BADGE_HEIGHT / 2, b.y)), top: main.top, bottom: main.top + main.height })),
     fixed,
     BADGE_HEIGHT,
   );

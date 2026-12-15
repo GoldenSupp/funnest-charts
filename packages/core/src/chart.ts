@@ -316,6 +316,8 @@ const MIN_PANE_HEIGHT = 32;
  */
 const SHORT_CHART = 560;
 const MIN_MAIN_SHARE = 0.55;
+/** Kept above an indicator pane's lines for its legend row (px). */
+const INDICATOR_LEGEND_ROOM = 18;
 const MIN_SHORT_PANE = 20;
 /** Pointer distance (px) from a pane border that grabs it. */
 const PANE_BORDER_GRAB = 4;
@@ -583,6 +585,8 @@ export class Chart {
   /** Pane height weights the user set by dragging borders (unset panes use PANE_WEIGHT). */
   private readonly paneWeights = new Map<PaneId, number>();
   private paneWeightTotal = 1;
+  /** A lower pane shown big for now (double-click / menu); not saved with the chart state. */
+  private maximized: PaneId | null = null;
   /** How many indicator panes sit above the volume pane (the user moves it with ↑ / ↓). */
   private volumeSlot = 0;
 
@@ -1518,6 +1522,7 @@ export class Chart {
     this.timeScale.rightOffset = state.view.rightOffset;
     this.timeScale.clamp();
     this.paneWeights.clear();
+    this.maximized = null;
     for (const [id, w] of Object.entries(state.paneWeights ?? {})) if (w > 0) this.paneWeights.set(id, w);
     this.volumeSlot = state.volumeSlot ?? 0;
     const compares = state.compares ?? [];
@@ -1980,6 +1985,8 @@ export class Chart {
     const top = Math.min(pair - MIN_PANE_HEIGHT, Math.max(MIN_PANE_HEIGHT, above.height + dy));
     // Weights on the current scale, so panes added later still get their default share.
     const unit = this.paneWeightTotal / Math.max(1, this.frame.panesHeight);
+    // Dragging a border while a pane is big keeps the heights as they are now.
+    this.maximized = null;
     for (const p of panes) this.paneWeights.set(p.id, p.height * unit);
     this.paneWeights.set(above.id, top * unit);
     this.paneWeights.set(below.id, (pair - top) * unit);
@@ -1989,10 +1996,28 @@ export class Chart {
 
   /** Back to the default pane heights. */
   resetPaneSizes(): void {
-    if (this.paneWeights.size === 0) return;
+    if (this.paneWeights.size === 0 && this.maximized === null) return;
     this.paneWeights.clear();
+    this.maximized = null;
     this.invalidate();
     this.stateChanged();
+  }
+
+  /**
+   * Shows a lower pane (an indicator's, or volume) full screen: it takes all the panes' height,
+   * the price pane and the others are hidden (the time axis stays). `null` puts them back. For a
+   * look only: not saved, not undone.
+   */
+  maximizePane(pane: PaneId | null): void {
+    const next = pane === 'main' ? null : pane;
+    if (next === this.maximized) return;
+    this.maximized = next;
+    this.invalidate();
+  }
+
+  /** The lower pane shown full screen now (maximizePane), or null. */
+  get maximizedPane(): PaneId | null {
+    return this.maximized;
   }
 
   // ── Undo / redo ────────────────────────────────────────────────────
@@ -2490,8 +2515,13 @@ export class Chart {
 
   private indicatorScale(id: string): PriceScale {
     let scale = this.indicatorScales.get(id);
-    // Generous top margin: the pane's legend sits there.
-    if (!scale) this.indicatorScales.set(id, (scale = new PriceScale({ top: 0.24, bottom: 0.08 })));
+    // The pane's legend sits at the top: room for it in px (a default-height pane looks as it did
+    // with a 24% top margin), so a tall pane (dragged, or shown big) isn't a quarter empty.
+    if (!scale) {
+      scale = new PriceScale({ top: 0.08, bottom: 0.08 });
+      scale.insetTop = INDICATOR_LEGEND_ROOM;
+      this.indicatorScales.set(id, scale);
+    }
     return scale;
   }
 
@@ -3040,7 +3070,12 @@ export class Chart {
     const totalWeight = weights.reduce((sum, [, w]) => sum + w, 0);
     this.paneWeightTotal = totalWeight;
     const heightOf = new Map(weights.map(([id, w]) => [id, Math.max(MIN_PANE_HEIGHT, Math.round((panesHeight * w) / totalWeight))]));
-    if (panesHeight < SHORT_CHART) {
+    if (this.maximized !== null && !weights.some(([id]) => id === this.maximized)) this.maximized = null;
+    if (this.maximized !== null) {
+      // One lower pane full screen: the others (the price pane too) have no height and aren't
+      // drawn; the time axis stays.
+      for (const [id] of weights) heightOf.set(id, id === this.maximized ? panesHeight : 0);
+    } else if (panesHeight < SHORT_CHART) {
       const below = [...heightOf].reduce((sum, [id, h]) => (id === 'main' ? sum : sum + h), 0);
       const room = panesHeight - Math.round(panesHeight * MIN_MAIN_SHARE);
       if (below > room && below > 0) {
@@ -3052,7 +3087,7 @@ export class Chart {
     const volumeHeight = heightOf.get('volume') ?? 0;
     const indicatorHeights = indicatorPanes.map((c) => heightOf.get(c.id)!);
     // The price pane absorbs rounding.
-    const mainHeight = Math.max(MIN_PANE_HEIGHT, panesHeight - volumeHeight - indicatorHeights.reduce((a, b) => a + b, 0));
+    const mainHeight = this.maximized !== null ? 0 : Math.max(MIN_PANE_HEIGHT, panesHeight - volumeHeight - indicatorHeights.reduce((a, b) => a + b, 0));
     this.mainScale.height = mainHeight;
     this.volumeScale.height = volumeHeight;
 
@@ -3205,6 +3240,7 @@ export class Chart {
       }
       const i = subIndex.get(id)!;
       const p = subPanes[i]!;
+      if (p.scale.height <= 0) continue; // another pane is full screen
       panes.push({
         id: p.config.id,
         kind: 'indicator',
@@ -3261,7 +3297,7 @@ export class Chart {
     if (last < 0) return out;
     // `toPrice`: where a value of its own scale sits on the pane's (its label still says the value).
     const add = (pane: PaneFrame, config: IndicatorConfig, output: IndicatorOutput, precision: number | null, toPrice: (v: number) => number = (v) => v) => {
-      if (config.visible === false || config.display?.axisLabels === false || !shownOnInterval(config.display?.intervals, this.resolution)) return;
+      if (pane.height <= 0 || config.visible === false || config.display?.axisLabels === false || !shownOnInterval(config.display?.intervals, this.resolution)) return;
       const digits = output.precision ?? precision ?? this.pricePrecision;
       for (const s of output.series) {
         if (!s.visible || s.kind === 'histogram' || s.kind === 'columns') continue;
@@ -3979,6 +4015,13 @@ export class Chart {
         return true;
       },
       resetPaneSizes: () => this.resetPaneSizes(),
+      togglePaneSize: (pane) => {
+        // A pane is full screen: a double-click closes it. Else a lower pane goes full screen.
+        if (this.maximized !== null) this.maximizePane(null);
+        else if (pane !== 'main') this.maximizePane(pane);
+        else return false;
+        return true;
+      },
       plotClick: (x, y) => {
         if (!this.emitter.has('barClick')) return;
         const bar = this.store.at(this.timeScale.xToIndex(x));

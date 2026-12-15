@@ -11,7 +11,7 @@ const MARGIN = 8;
 
 /**
  * Right-click menu on the chart (mouse only): undo/redo, the host's own items
- * (`contextMenuItems`), go to date, lock chart, a lower pane's 자동 맞춤, reset and settings.
+ * (`contextMenuItems`), go to date, lock chart, a lower pane's 자동 맞춤 and 전체 화면, reset and settings.
  */
 export function ContextMenu({ ctx }: { ctx: WidgetContext }) {
   const s = useStore(ctx.store);
@@ -74,6 +74,13 @@ export function ContextMenu({ ctx }: { ctx: WidgetContext }) {
     const pane = target.pane;
     const auto = ctx.chart.paneAutoScale(pane);
     items.push({ label: t.paneAutoScale, icon: 'fit', checked: auto, disabled: lockView, onSelect: () => ctx.chart.setPaneAutoScale(pane, !auto) });
+  }
+  // 이 칸 전체 화면 (also a double-click on the pane); while one is, the menu offers the way back.
+  const big = ctx.chart.maximizedPane;
+  if (big !== null) items.push({ label: t.restoreLowerPane, icon: 'minimize', onSelect: () => ctx.chart.maximizePane(null) });
+  else if (target.pane !== 'main') {
+    const pane = target.pane;
+    items.push({ label: t.maximizeLowerPane, icon: 'maximize', onSelect: () => ctx.chart.maximizePane(pane) });
   }
   items.push(
     'separator',

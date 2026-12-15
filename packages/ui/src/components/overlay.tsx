@@ -466,10 +466,13 @@ function Legend({ ctx }: { ctx: WidgetContext }) {
     .filter((p) => p.kind === 'indicator')
     .map((pane) => ({ pane, item: items.find((i) => i.id === pane.id), kids: items.filter((i) => i.parent === pane.id) }));
   const volumePane = s.layout.panes.find((p) => p.kind === 'volume');
+  // A lower pane full screen (double-click / menu): the price pane is hidden, and its legend with
+  // it (kept in the page so its size is measured again when it comes back).
+  const big = ctx.chart.maximizedPane !== null;
 
   return (
     <>
-      <div class={tracking.current ? 'fnc-legend is-tracking' : 'fnc-legend'} ref={ref}>
+      <div class={tracking.current ? 'fnc-legend is-tracking' : 'fnc-legend'} ref={ref} style={{ display: big ? 'none' : '' }}>
         <div class="fnc-legend-title">
           {ctx.showLogo && <SymbolAvatar info={s.symbol} size={18} />}
           <b>{s.symbol.name}</b>

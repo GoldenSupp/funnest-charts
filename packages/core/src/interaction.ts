@@ -31,6 +31,8 @@ export interface InteractionHost {
   /** Drag of the border above pane `index`. */
   resizePane(index: number, dy: number): void;
   resetPaneSizes(): void;
+  /** Double-click / double-tap on a pane's plot: a lower pane full screen or back. False: not handled. */
+  togglePaneSize(pane: PaneId): boolean;
 
   // Objects (drawings, order lines)
   /** A drawing tool is armed: presses create drawings instead of panning. */
@@ -432,6 +434,7 @@ export class Interaction {
       this.lastTap.t = 0;
       if (this.region.area === 'priceAxis' && this.region.pane) this.host.resetPriceScale(this.region.pane);
       else if (this.region.area === 'paneBorder') this.host.resetPaneSizes();
+      else if (this.region.area === 'plot' && this.region.pane && this.host.togglePaneSize(this.region.pane)) return;
       else this.host.resetView();
     } else {
       this.lastTap = { t, x: p.x, y: p.y };
@@ -579,6 +582,7 @@ export class Interaction {
     const region = this.host.hitTest(p.x, p.y);
     if (region.area === 'priceAxis' && region.pane) this.host.resetPriceScale(region.pane);
     else if (region.area === 'paneBorder') this.host.resetPaneSizes();
+    else if (region.area === 'plot' && region.pane && this.host.togglePaneSize(region.pane)) return;
     else if (region.area !== 'none') this.host.resetView();
   }
 

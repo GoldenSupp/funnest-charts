@@ -22,6 +22,9 @@ const GLYPHS: Record<Exclude<MenuIconName, 'line'>, TablerName> = {
   copy: 'copy',
   // 이 칸 자동 맞춤: fit the pane top to bottom.
   fit: 'arrows-vertical',
+  // 이 칸 전체 화면 / 전체 화면 닫기.
+  maximize: 'arrows-maximize',
+  minimize: 'arrows-minimize',
 };
 
 /** The glyph for a menu row's `icon`, sized for the row (16px). */
