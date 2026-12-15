@@ -60,6 +60,7 @@ import {
 import { alignCloses } from './compare-align.js';
 import { DAY_MS, delayLabel, isIntradayResolution, resolutionLabel, resolutionToMs, tickCount } from './resolution.js';
 import { sessionEvents, sessionStatus } from './session.js';
+import { barsKeepSession, parseSession, tradingClock, type TradingClock } from './trading-time.js';
 import { lightTheme, type ThemeTokens } from './theme.js';
 import type { Bar, ConnectionState, Datafeed, Footprint, Quote, Resolution, SymbolInfo, TickSize, Unsubscribe } from './types.js';
 
@@ -449,6 +450,8 @@ export class Chart {
   private readonly overlayLayer: CanvasLayer;
   /** The bars shown: the feed's own, or (renko · kagi · line break · P&F) made from them (PriceBarStore). */
   private store: BarStore = new BarStore();
+  /** sessionClock()'s: whether the bars keep to the session, and the clocks made, for these bars. */
+  private clocks: { key: string; keeps: boolean; byAnchor: Map<number, TradingClock | null> } = { key: '', keeps: false, byAnchor: new Map() };
   private readonly mainScale = new PriceScale({ top: 0.08, bottom: 0.08 });
   private readonly volumeScale = new PriceScale({ top: 0.2, bottom: 0 });
   /** The visible bars' volume averages, worked out with the frame's scales (autoScale). */
@@ -1121,8 +1124,7 @@ export class Chart {
   private indexToTime(index: number): number {
     const bars = this.store.bars;
     const last = bars.length - 1;
-    const step = this.barInterval();
-    if (index <= 0) return bars[0]!.time + index * step;
+    if (index <= 0) return this.timeBefore(bars[0]!.time, -index);
     if (index >= last) return this.timeAfter(bars[last]!.time, index - last);
     const i = Math.floor(index);
     const a = bars[i]!.time;
@@ -1131,11 +1133,15 @@ export class Chart {
 
   /**
    * The time `k` bars after `time` (the last bar), where there are no bars yet: monthly bars land
-   * on the next months' first days (months differ in length), the rest step by the bar's length.
+   * on the next months' first days (months differ in length), a session market's in its sessions
+   * on its trading days (sessionClock), the rest step by the bar's length.
    */
   private timeAfter(time: number, k: number): number {
     const months = this.monthsPerBar();
-    if (!months) return time + k * this.barInterval();
+    if (!months) {
+      const clock = this.sessionClock(time);
+      return clock ? clock.timeAt(clock.barsAt(time) + k) : time + k * this.barInterval();
+    }
     const whole = Math.floor(k);
     const at = this.addMonths(time, months * whole);
     return k === whole ? at : at + (k - whole) * (this.addMonths(time, months * (whole + 1)) - at);
@@ -1144,11 +1150,53 @@ export class Chart {
   /** Inverse of timeAfter(): how many bars after `from` (the last bar) `time` is. */
   private barsAfter(from: number, time: number): number {
     const months = this.monthsPerBar();
-    if (!months) return (time - from) / this.barInterval();
+    if (!months) {
+      const clock = this.sessionClock(from);
+      return clock ? clock.barsAt(time) - clock.barsAt(from) : (time - from) / this.barInterval();
+    }
     let k = Math.max(0, Math.floor((time - from) / (31 * DAY_MS * months)));
     while (this.addMonths(from, months * (k + 1)) <= time) k++;
     const a = this.addMonths(from, months * k);
     return k + (time - a) / (this.addMonths(from, months * (k + 1)) - a);
+  }
+
+  /** The time `k` bars before `time` (the first bar loaded), counted like timeAfter() (a month as the bar's length). */
+  private timeBefore(time: number, k: number): number {
+    const clock = this.monthsPerBar() ? null : this.sessionClock(time);
+    return clock ? clock.timeAt(clock.barsAt(time) - k) : time - k * this.barInterval();
+  }
+
+  /** Inverse of timeBefore(): how many bars before `to` (the first bar loaded) `time` is. */
+  private barsBefore(to: number, time: number): number {
+    const clock = this.monthsPerBar() ? null : this.sessionClock(to);
+    return clock ? clock.barsAt(to) - clock.barsAt(time) : (to - time) / this.barInterval();
+  }
+
+  /**
+   * Bars counted the way the market makes them where the chart has none (see trading-time.ts),
+   * on the grid of `anchor` (a loaded bar): a session market's bars keeping to their session.
+   * null: count on the calendar (a market open round the clock, weeks, tick or price bars).
+   */
+  private sessionClock(anchor: number): TradingClock | null {
+    const info = this.symbol;
+    const res = this.resolution;
+    const bars = this.store.bars;
+    if (!info || !res || bars.length === 0 || this.store instanceof PriceBarStore || tickCount(res) !== null) return null;
+    const step = resolutionToMs(res);
+    const session = isIntradayResolution(res) ? (info.extendedSession ?? info.session) : info.session;
+    if (!parseSession(session ?? '')) return null;
+    const key = `${info.symbol}|${session}|${info.timezone}|${res}|${bars.length}|${bars[0]!.time}|${bars[bars.length - 1]!.time}`;
+    if (this.clocks.key !== key) {
+      const sample = bars.length > 400 ? [...bars.slice(0, 200), ...bars.slice(-200)] : bars;
+      this.clocks = { key, keeps: barsKeepSession(sample.map((b) => b.time), session, info.timezone, step), byAnchor: new Map() };
+    }
+    if (!this.clocks.keeps) return null;
+    let clock = this.clocks.byAnchor.get(anchor);
+    if (clock === undefined) {
+      clock = tradingClock(session, info.timezone, step, anchor);
+      this.clocks.byAnchor.set(anchor, clock);
+    }
+    return clock;
   }
 
   /** Months per bar on a monthly chart (1M, 3M…), else 0. */
@@ -1175,6 +1223,8 @@ export class Chart {
   private indexOfTimeFloat(time: number): number {
     const last = this.store.last();
     if (last && time > last.time) return this.store.length - 1 + this.barsAfter(last.time, time);
+    const first = this.store.at(0);
+    if (first && time < first.time) return -this.barsBefore(first.time, time);
     return this.store.indexFloatOfTime(time, this.barInterval());
   }
 
@@ -1191,8 +1241,7 @@ export class Chart {
   private timeToIndex(time: number): number {
     const bars = this.store.bars;
     const last = bars.length - 1;
-    const step = this.barInterval();
-    if (time <= bars[0]!.time) return (time - bars[0]!.time) / step;
+    if (time <= bars[0]!.time) return -this.barsBefore(bars[0]!.time, time);
     if (time >= bars[last]!.time) return last + this.barsAfter(bars[last]!.time, time);
     const i = this.store.indexAtOrBefore(time);
     const a = bars[i]!.time;
@@ -2946,8 +2995,9 @@ export class Chart {
         const snapped = bar ? magnetPrice(bar, y, (p) => scale.priceToY(p), this.magnet) : null;
         const lastIndex = this.store.length - 1;
         return {
-          // Past the last bar: the same calendar the time axis uses (a month's first day on a monthly chart).
-          time: index > lastIndex && lastIndex >= 0 ? this.timeAfter(this.store.last()!.time, index - lastIndex) : this.store.timeOfIndexFloat(index, interval),
+          // Past either end: the same calendar the time axis uses (a month's first day on a monthly
+          // chart, a session market's next bar in its session).
+          time: lastIndex >= 0 ? this.indexToTime(index) : this.store.timeOfIndexFloat(index, interval),
           // Magnet: stick to the nearest OHLC of the bar under the pointer (weak: only when close; no bar → free).
           price: snapped ?? roundToTick(scale.yToPrice(y), this.tickSize),
         };
