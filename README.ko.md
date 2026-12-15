@@ -8,13 +8,16 @@
 프로 수준의 트레이딩 차트와 가벼운 대시보드 차트를 내 데이터, 내 디자인으로 써요.
 
 [![npm](https://img.shields.io/npm/v/@funnest/charts-react?color=6C4DFF&label=npm)](https://www.npmjs.com/package/@funnest/charts-react)
+[![npm downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffunnest-xyz%2Ffunnest-charts%2Fstats%2Fnpm-downloads-total.json)](#npm-다운로드)
+[![GitHub stars](https://img.shields.io/github/stars/funnest-xyz/funnest-charts?color=6C4DFF&logo=github)](https://github.com/funnest-xyz/funnest-charts)
+[![TypeScript](https://img.shields.io/badge/TypeScript-typed-6C4DFF?logo=typescript&logoColor=white)](packages/core)
 [![License](https://img.shields.io/badge/license-Apache--2.0-6C4DFF)](LICENSE)
 
-[사이트](https://charts.funnest.xyz) · [문서](https://charts.funnest.xyz/docs/) · [English](README.md) | **한국어**
+**[라이브 데모](https://charts.funnest.xyz)** · [문서](https://charts.funnest.xyz/docs/) · [예제](examples) · [English](README.md) | **한국어**
 
 </div>
 
-![트레이딩 차트: 십자선, 봉 단위, 라이트·다크, 캔들 색](docs/media/trading-chart.gif)
+![트레이딩 차트: 평단가와 주문, 십자선, 봉 단위, 하이킨 아시, 라이트·다크](docs/media/hero.ko.gif)
 
 ## 특징
 
@@ -28,6 +31,49 @@
 - 특정 거래소 연결 코드는 들어 있지 않아요.\
   `Datafeed` 인터페이스 하나로 어떤 거래소·증권사든 연결해요.\
   예: [키움증권 REST API로 국내 주식 차트 그리기](examples/kiwoom) (조회 전용).
+
+## 자세히 보기
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/gallery/orders.ko.png" alt="차트 위의 평단가, 미체결 주문, 체결 내역"><br>
+      <b>차트 위의 주문</b><br>
+      평단가와 실시간 손익, 끌어서 가격을 바꾸거나 취소하는 미체결 주문, B/S로 표시되는 체결 내역. <code>TradingAdapter</code> 하나로 연결해요.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/gallery/footprint.ko.png" alt="다크 모드의 볼륨 풋프린트 차트"><br>
+      <b>볼륨 풋프린트</b><br>
+      가격별 매도 × 매수 체결량, 최대 거래 가격(POC), 불균형, 봉 아래 델타까지 보여요. 축소하면 칸으로, 더 축소하면 캔들로 바뀌어요.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/media/gallery/indicators.ko.png" alt="다크 모드의 하이킨 아시, 볼린저 밴드, RSI"><br>
+      <b>차트 종류와 지표</b><br>
+      캔들, 할로우, 하이킨 아시, 바, 라인, 영역, 베이스라인, 렌코, 카기, 라인 브레이크, P&amp;F. 지표는 가격 위나 별도 창에, 기본 지표 옆에 내 지표도 넣어요.
+    </td>
+    <td valign="top">
+      <img src="docs/media/gallery/replay.ko.png" alt="과거 날짜부터 다시 보는 봉 리플레이"><br>
+      <b>봉 리플레이</b><br>
+      날짜, 무작위 봉, 기간을 골라 시장을 한 봉씩 다시 재생해요. 1×, 3×, 10× 속도.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/media/gallery/multi.ko.png" alt="2×2 격자의 차트 네 개"><br>
+      <b>화면 분할</b><br>
+      <code>createMultiChart</code>로 2개부터 8개까지. 십자선, 시간, 종목, 봉 단위를 맞춰 움직여요.
+    </td>
+    <td valign="top" align="center">
+      <img src="docs/media/gallery/phone.ko.png" alt="휴대폰에서 본 차트" width="42%"><br>
+      <b>휴대폰에서도</b><br>
+      터치 도구 막대, 핀치 줌, 길게 눌러 십자선.
+    </td>
+  </tr>
+</table>
+
+<sub>스크린샷의 그리기 도구는 Funnest가 <code>drawingDefinitions</code>로 더한 것이에요. 패키지에는 추세선, 수평선, 피보나치가 들어 있고, 내 도구도 같은 방법으로 더해요.</sub>
 
 ## 시작하기
 
@@ -116,7 +162,8 @@ SVG 차트 컴포넌트는 페이지의 `color-scheme`과 `--fnv-*` CSS 변수�
 Funnest Charts를 넣은 서비스는 차트마다 그 위나 바로 옆에 이 표시를 남겨야 해요([NOTICE](NOTICE), Apache-2.0 4조 d항). 로고를 켜 두면 그걸로 충분해요.\
 `attribution: false`로 로고를 끄거나 `@funnest/charts`, `@funnest/charts-viz`만 쓴다면, 차트마다 그 위나 바로 옆에 "Charts by Funnest"와 https://charts.funnest.xyz/ 링크를 직접 넣어 주세요.
 
-## 개발
+<details>
+<summary><b>개발</b></summary>
 
 ```bash
 pnpm install
@@ -130,6 +177,8 @@ pnpm build
 
 배포는 GitHub Actions가 npm Trusted Publishing으로 해요.\
 `packages/*/package.json`의 버전을 올려 커밋한 뒤, `git tag v0.1.1 && git push origin v0.1.1`처럼 태그를 올리면 돼요.
+
+</details>
 
 ## 스타 히스토리
 

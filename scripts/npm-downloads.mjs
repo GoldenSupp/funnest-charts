@@ -1,6 +1,8 @@
 // npm downloads of every @funnest/charts* package, added up day by day: a chart for the README
 // (like the star history), light and dark. Run daily by .github/workflows/npm-downloads.yml.
-//   node scripts/npm-downloads.mjs [outDir]   → npm-downloads.svg, npm-downloads-dark.svg
+//   node scripts/npm-downloads.mjs [outDir]   → npm-downloads.svg, npm-downloads-dark.svg,
+//   and shields.io endpoint badges (the same sum): npm-downloads-month.json (last 30 days),
+//   npm-downloads-total.json (since the first release).
 // Only the public npm API (api.npmjs.org), no token.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -97,7 +99,13 @@ function svg(dark) {
 `;
 }
 
+// ── the badges (https://shields.io/badges/endpoint-badge) ─────────────
+const month = days.slice(-30).reduce((a, d) => a + per.reduce((b, m) => b + (m.get(d) ?? 0), 0), 0);
+const badge = (message) => `${JSON.stringify({ schemaVersion: 1, label: 'downloads', message, color: '6C4DFF', cacheSeconds: 3600 })}\n`;
+
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'npm-downloads.svg'), svg(false));
 writeFileSync(join(OUT, 'npm-downloads-dark.svg'), svg(true));
-console.log(`${last.total} downloads by ${last.day} (${series.length} days) → ${OUT}`);
+writeFileSync(join(OUT, 'npm-downloads-month.json'), badge(`${short(month)}/month`));
+writeFileSync(join(OUT, 'npm-downloads-total.json'), badge(`${short(last.total)} total`));
+console.log(`${last.total} downloads by ${last.day} (${series.length} days), ${month} in the last 30 → ${OUT}`);

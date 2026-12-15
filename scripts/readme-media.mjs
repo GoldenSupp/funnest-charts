@@ -1,6 +1,6 @@
 // Records the README GIFs from the built site (apps/site/out) with Playwright + ffmpeg.
 //   pnpm --filter site build && node scripts/readme-media.mjs
-// Writes docs/media/trading-chart.gif and docs/media/components.gif.
+// Writes docs/media/components.gif (the trading chart's GIF and stills: scripts/readme-gallery.mjs).
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -58,31 +58,7 @@ const glide = async (page, from, to, steps = 30) => {
   }
 };
 
-// 1) Trading chart: crosshair, interval, light/dark, candle colors.
-await scene('trading-chart', async (page) => {
-  await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForSelector('.product-frame canvas');
-  await page.evaluate(() => document.querySelector('.hero-live')?.scrollIntoView({ block: 'center' }));
-  await page.waitForTimeout(1600);
-  const box = await page.locator('.product-frame').boundingBox();
-  const at = (fx, fy) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
-  await glide(page, at(0.15, 0.55), at(0.78, 0.35), 50);
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: /^1시간/ }).first().click().catch(() => {});
-  await page.waitForTimeout(900);
-  await glide(page, at(0.7, 0.4), at(0.3, 0.6), 40);
-  const toggles = page.locator('.fnc-slot-toolbar-end button');
-  await toggles.nth(0).click();
-  await page.waitForTimeout(900);
-  await toggles.nth(1).click();
-  await page.waitForTimeout(900);
-  await glide(page, at(0.3, 0.6), at(0.85, 0.45), 40);
-  await toggles.nth(0).click();
-  await page.waitForTimeout(800);
-  return { x: box.x - 8, y: box.y - 8, width: box.width + 16, height: box.height + 16 };
-});
-
-// 2) Components: hover a few cards so the scrubber tooltips follow the pointer.
+// Components: hover a few cards so the scrubber tooltips follow the pointer.
 await scene('components', async (page) => {
   await page.goto(url, { waitUntil: 'networkidle' });
   const grid = page.locator('#components .comp-grid').first();
