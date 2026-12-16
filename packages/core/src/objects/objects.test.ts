@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DrawingManager, drawingRegistry, type DrawingDefinition } from './drawings.js';
-import { TradingLayer } from './trading.js';
+import { stackLabels, TradingLayer } from './trading.js';
 import type { PaneCoords } from './types.js';
 
 /** 1 bar = 10px = 1000ms, price = 1000 - y. */
@@ -555,9 +555,9 @@ describe('TradingLayer labels over lines', () => {
   it('every line first, the labels (and their ×) only in renderLabels, over them', () => {
     const layer = new TradingLayer(() => {});
     layer.addOrder({ price: 100, quantity: 1, side: 'buy', label: '지정가', onMove: () => {}, onCancel: () => {} });
-    layer.addAlert({ price: 101, onMove: () => {}, onCancel: () => {} });
+    layer.addAlert({ price: 150, onMove: () => {}, onCancel: () => {} });
     const calls = draw(layer);
-    expect(calls).toEqual(['line 900', 'line 899']);
+    expect(calls).toEqual(['line 900', 'line 850']);
     layer.renderLabels();
     expect(calls.slice(2)).toEqual(['pill 매수 지정가 1 | ×', 'divider', 'pill 알림 | ×', 'divider']);
     // Drawn once: the next frame renders again.
@@ -587,6 +587,286 @@ describe('TradingLayer labels over lines', () => {
     const rects = (layer as unknown as { labelRects: Map<string, { label: { x: number; w: number }; cancel: { x: number; w: number } }> }).labelRects.get(order.id)!;
     expect(rects.cancel.x + rects.cancel.w).toBe(rects.label.x + rects.label.w);
     expect(rects.label.x + rects.label.w).toBeLessThanOrEqual(800 - 26 - 4);
+  });
+});
+
+describe('stackLabels: labels of lines at nearly the same price', () => {
+  it('apart: each on its own line', () => {
+    expect(stackLabels([{ y: 100 }, { y: 200 }], 22, 10, 990)).toEqual([100, 200]);
+  });
+
+  it("a stop just above a position: the stop's label goes up, the position's stays on its line", () => {
+    // 매도 손절 44,232.9 (y 95) over 롱 5배 44,158.4 (y 105).
+    expect(stackLabels([{ y: 105, fixed: true }, { y: 95 }], 22, 10, 990)).toEqual([105, 83]);
+    // Below it: down.
+    expect(stackLabels([{ y: 105, fixed: true }, { y: 112 }], 22, 10, 990)).toEqual([105, 127]);
+  });
+
+  it('a run of close orders keeps its price order, spread around its middle', () => {
+    expect(stackLabels([{ y: 100 }, { y: 104 }, { y: 108 }], 22, 10, 990)).toEqual([82, 104, 126]);
+  });
+
+  it('pushed clusters merge, and stay inside the pane', () => {
+    const ys = stackLabels([{ y: 5 }, { y: 12 }, { y: 30 }], 22, 10, 990);
+    expect(ys).toEqual([10, 32, 54]);
+  });
+});
+
+describe('TradingLayer: stacked labels', () => {
+  const draw = (layer: TradingLayer) => {
+    const calls: string[] = [];
+    const painter = {
+      ctx: { save() {}, restore() {} },
+      pillWidth: (segs: { text: string }[]) => segs.reduce((w, s) => w + s.text.length * 7 + 16, 0),
+      hLine: (y: number, x1: number) => calls.push(`line ${y} from ${x1}`),
+      vLine: (x: number, y1: number, y2: number) => calls.push(`stem ${x} ${y1}→${y2}`),
+      pill: (segs: { text: string }[], x: number, y: number) => calls.push(`pill ${segs.map((s) => s.text).join(' | ')} @${x},${y}`),
+      text: () => {},
+    } as never;
+    const coords = { priceToY: (p: number) => 1000 - p, formatPrice: (p: number) => String(p), plotWidth: 800, height: 1000 } as never;
+    layer.render({ painter, coords, palette: { up: 'g', down: 'r', text: 't', textSecondary: 's', background: 'b' } as never }, [{ time: 0, open: 1, high: 1, low: 1, close: 110 }] as never, () => 0, () => 0, { position: 'P', buy: '매수', sell: '매도', alert: '알림' } as never, []);
+    layer.renderLabels();
+    return calls;
+  };
+
+  it("a stop 5 px over a position: the stop's label sits on top with a stem down to its line; clicks follow it", () => {
+    const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ buttons: false });
+    layer.addPosition({ price: 100, quantity: 1, side: 'long', label: '롱' });
+    const stop = layer.addOrder({ price: 105, quantity: 1, side: 'sell', label: '손절 ≤', onMove: () => {} });
+    const calls = draw(layer);
+    expect(calls).toContain('pill 롱 · 1 | +10 (+10.00%) @12,900');
+    expect(calls).toContain('pill 매도 손절 ≤ 1 @12,878');
+    // Stem from the label's bottom (878 + 10) to the line (895), 10 px in from its left edge.
+    expect(calls).toContain('stem 22 888→895');
+    const rect = (layer as unknown as { labelRects: Map<string, { label: { y: number } }> }).labelRects.get(stop.id)!;
+    expect(rect.label.y).toBe(868);
+    expect(layer.hitTest((p) => 1000 - p, 20, 870, 5)).toEqual({ kind: 'order', id: stop.id, part: 'line' });
+  });
+
+  it('kind and P&L format options', () => {
+    const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ kind: false, pnlFormat: 'percent', buttons: false });
+    layer.addPosition({ price: 100, quantity: 1, side: 'long', label: '롱' });
+    layer.addOrder({ price: 300, quantity: 2, side: 'sell', label: '익절 ≥' });
+    const calls = draw(layer);
+    expect(calls).toContain('pill 롱 · 1 | +10.00% @12,900');
+    expect(calls).toContain('pill 매도 2 @12,700');
+  });
+});
+
+describe('TradingLayer: compact labels', () => {
+  const draw = (layer: TradingLayer) => {
+    const calls: string[] = [];
+    const painter = {
+      ctx: { save() {}, restore() {} },
+      pillWidth: (segs: { text: string }[]) => segs.reduce((w, s) => w + s.text.length * 7 + 16, 0),
+      hLine: () => {},
+      vLine: () => {},
+      pill: (segs: { text: string }[]) => calls.push(segs.map((s) => s.text).join(' | ')),
+      text: () => {},
+    } as never;
+    const coords = { priceToY: (p: number) => 1000 - p, formatPrice: (p: number) => p.toFixed(1), plotWidth: 800, height: 1000 } as never;
+    layer.render({ painter, coords, palette: { up: 'g', down: 'r', text: 't', textSecondary: 's', background: 'b' } as never }, [{ time: 0, open: 1, high: 1, low: 1, close: 110 }] as never, () => 0, () => 0, { position: 'P', buy: '매수', sell: '매도', alert: '알림' } as never, []);
+    layer.renderLabels();
+    return calls;
+  };
+  const setup = (compact: boolean) => {
+    const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ compact, price: true, pnlFormat: 'amount' });
+    layer.addPosition({ price: 100, quantity: 2, side: 'long', label: '롱 10배', pnlPrecision: 2 });
+    const closes = { entryPrice: 100, side: 'long' as const, pnlPrecision: 2 };
+    const tp = layer.addOrder({ price: 300, quantity: 2, side: 'sell', label: '익절 ≥', shortLabel: 'TP', closes, onMove: () => {}, onCancel: () => {} });
+    layer.addOrder({ price: 600, quantity: 1, side: 'buy', label: '지정가', onCancel: () => {} });
+    return { layer, tp };
+  };
+
+  it('compact: no price, the short kind and no direction, the P&L at the line; × still last', () => {
+    const { layer, tp } = setup(true);
+    expect(draw(layer)).toEqual(['롱 10배 2 | +20.00', 'TP 2 | +400.00 | ×', '지정가 1 | ×']);
+    const rects = (layer as unknown as { labelRects: Map<string, { label: { x: number; w: number }; cancel: { x: number; w: number } }> }).labelRects.get(tp.id)!;
+    expect(rects.cancel.x + rects.cancel.w).toBe(rects.label.x + rects.label.w);
+  });
+
+  it('detailed: as before, plus the P&L at the line', () => {
+    const { layer } = setup(false);
+    expect(draw(layer)).toEqual(['롱 10배 · 100.0 · 2 | +20.00', '매도 익절 ≥ 300.0 2 | +400.00 | ×', '매수 지정가 600.0 1 | ×']);
+  });
+
+  it("the P&L follows a drag", () => {
+    const { layer, tp } = setup(true);
+    layer.beginDrag(tp.id);
+    layer.dragTo(250);
+    expect(draw(layer)).toContain('TP 2 | +300.00 | ×');
+  });
+});
+
+describe('TradingLayer: pull tabs', () => {
+  const draw = (layer: TradingLayer) => {
+    const calls: string[] = [];
+    const painter = {
+      ctx: { save() {}, restore() {} },
+      pillWidth: (segs: { text: string }[]) => segs.reduce((w, s) => w + s.text.length * 7 + 16, 0),
+      hLine: (y: number) => calls.push(`line ${y}`),
+      vLine: () => {},
+      pill: (segs: { text: string }[], x: number, y: number) => calls.push(`pill ${segs.map((s) => s.text).join(' | ')} @${x},${y}`),
+      text: () => {},
+    } as never;
+    const coords = { priceToY: (p: number) => 1000 - p, formatPrice: (p: number) => String(p), plotWidth: 800, height: 1000 } as never;
+    layer.render({ painter, coords, palette: { up: 'g', down: 'r', text: 't', textSecondary: 's', background: 'b' } as never }, [], () => 0, () => 0, { position: 'P', buy: '매수', sell: '매도', alert: '알림' } as never, []);
+    layer.renderLabels();
+    return calls;
+  };
+
+  it("TP and SL tabs sit before the label; dragging one draws a dashed line with its preview and hands over the price on release", () => {
+    const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ align: 'right' });
+    const onPull = vi.fn();
+    const line = layer.addAlert({
+      price: 500,
+      label: '주문',
+      onMove: () => {},
+      pulls: [
+        { text: 'TP', tone: 'up', preview: (p) => `TP ${p - 500}`, onPull },
+        { text: 'SL', tone: 'down', onPull: () => {} },
+      ],
+    });
+    const calls = draw(layer);
+    // 주문 is 2×7+16 = 30 wide, ending 32 from the edge (x 738); TP and SL (30 each in this painter) before it, 3 apart.
+    expect(calls).toContain('pill 주문 @738,500');
+    expect(calls).toContain('pill SL @705,500');
+    expect(calls).toContain('pill TP @672,500');
+    expect(layer.hitTest((p) => 1000 - p, 690, 500, 5)).toEqual({ kind: 'pull', id: line.id, index: 0 });
+    layer.beginPull(line.id, 0);
+    layer.pullTo(540);
+    const pulling = draw(layer);
+    expect(pulling).toContain('line 460');
+    expect(pulling).toContain('pill TP 40 @717,460');
+    layer.endPull(true);
+    expect(onPull).toHaveBeenCalledWith(540, 1);
+    // A clamp keeps the pulled price on its side.
+    const clamped = vi.fn();
+    const below = layer.addAlert({ price: 500, onMove: () => {}, pulls: [{ text: 'TP', tone: 'up', clamp: (p) => Math.max(p, 501), onPull: clamped }] });
+    layer.beginPull(below.id, 0);
+    layer.pullTo(450);
+    layer.endPull(true);
+    expect(clamped).toHaveBeenCalledWith(501, 1);
+    // A tap (no move) pulls nothing.
+    layer.beginPull(line.id, 0);
+    layer.endPull(false);
+    expect(onPull).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TradingLayer: label buttons, tone, value, a label that follows the pointer', () => {
+  const draw = (layer: TradingLayer) => {
+    const calls: string[] = [];
+    const painter = {
+      ctx: { save() {}, restore() {}, fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }) },
+      pillWidth: (segs: { text: string }[]) => segs.reduce((w, s) => w + s.text.length * 7 + 16, 0),
+      hLine: (y: number, _x: number, _w: number, color: string) => calls.push(`line ${y} ${color}`),
+      vLine: () => {},
+      pill: (segs: { text: string; bg: string }[], x: number, y: number) => calls.push(`pill ${segs.map((s) => `${s.text}/${s.bg}`).join(' | ')} @${x},${y}`),
+      text: () => {},
+    } as never;
+    const coords = { priceToY: (p: number) => 1000 - p, formatPrice: (p: number) => String(p), plotWidth: 800, height: 1000 } as never;
+    layer.render({ painter, coords, palette: { up: '#00aa00', down: '#aa0000', text: 't', textSecondary: 's', background: 'b' } as never }, [], () => 0, () => 0, { position: 'P', buy: '매수', sell: '매도', alert: '알림' } as never, []);
+    layer.renderLabels();
+    return calls;
+  };
+
+  it('a button on the label is hit and clicked with its page rect', () => {
+    const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ align: 'right' });
+    const onClick = vi.fn();
+    const line = layer.addAlert({ price: 500, label: '주문', onMove: () => {}, actions: [{ text: '롱', tone: 'up', onClick }] });
+    const calls = draw(layer);
+    // 주문 (30), a 4 px gap, then 롱 (1×7+16 = 23) as its own pill, ending 32 from the edge.
+    expect(calls).toContain('pill 주문/s @711,500');
+    expect(calls).toContain('pill 롱/#00aa00 @745,500');
+    expect(layer.hitTest((p) => 1000 - p, 750, 500, 5)).toEqual({ kind: 'action', id: line.id, index: 0 });
+    layer.action(line.id, 0, (r) => ({ ...r, x: r.x + 100 }));
+    expect(onClick).toHaveBeenCalledWith({ x: 845, y: 490, w: 23, h: 20 });
+  });
+
+  it('an attached button joins the one before it: one pill, both hit on their own', () => {
+    const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ align: 'right' });
+    const line = layer.addAlert({
+      price: 500,
+      label: '',
+      onMove: () => {},
+      actions: [
+        { text: '롱', tone: 'up', onClick: () => {} },
+        { text: '', tone: 'up', attach: true, chevron: true, onClick: () => {} },
+      ],
+    });
+    const calls = draw(layer);
+    // 롱 (23) + the ⌄ part (0×7+16 = 16), no gap: 39 wide, ending 32 from the edge.
+    expect(calls).toContain('pill 롱/#00aa00 | /#00aa00 @729,500');
+    expect(layer.hitTest((p) => 1000 - p, 740, 500, 2)).toEqual({ kind: 'action', id: line.id, index: 0 });
+    expect(layer.hitTest((p) => 1000 - p, 760, 500, 2)).toEqual({ kind: 'action', id: line.id, index: 1 });
+    // A click on either part reports the whole button.
+    const onClick = vi.fn();
+    line.update({ actions: [{ text: '롱', tone: 'up', onClick: () => {} }, { text: '', tone: 'up', attach: true, chevron: true, onClick }] });
+    draw(layer);
+    layer.action(line.id, 1, (r) => r);
+    expect(onClick).toHaveBeenCalledWith({ x: 729, y: 490, w: 39, h: 20 });
+  });
+
+    it('cancelDrag drops a drag without moving the line (a pressed button that was only clicked)', () => {
+    const layer = new TradingLayer(() => {});
+    const onMove = vi.fn();
+    const line = layer.addAlert({ price: 500, onMove });
+    layer.beginDrag(line.id);
+    layer.dragTo(510);
+    layer.cancelDrag();
+    layer.endDrag();
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+    it("an empty label with buttons draws the buttons alone; a 'field' is outlined on the background", () => {
+    const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ align: 'right' });
+    const line = layer.addAlert({
+      price: 500,
+      label: '',
+      onMove: () => {},
+      actions: [
+        { text: '1 BTC ▾', look: 'field', onClick: () => {} },
+        { text: '롱', tone: 'up', onClick: () => {} },
+      ],
+    });
+    const calls = draw(layer);
+    // 1 BTC ▾ (7×7+16 = 65), gap 4, 롱 (23): 92 wide, ending 32 from the edge.
+    expect(calls).toContain('pill 1 BTC ▾/b @676,500');
+    expect(calls).toContain('pill 롱/#00aa00 @745,500');
+    expect(calls.filter((c) => c.startsWith('pill'))).toHaveLength(2);
+    expect(layer.hitTest((p) => 1000 - p, 700, 500, 5)).toEqual({ kind: 'action', id: line.id, index: 0 });
+  });
+
+    it("tone colors a take-profit up whatever its side; size: 'value' shows quantity × price", () => {
+    const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ compact: true, size: 'value', buttons: false });
+    layer.addOrder({ price: 300, quantity: 2, side: 'sell', label: '익절', shortLabel: 'TP', tone: 'up' });
+    const calls = draw(layer);
+    expect(calls).toContain('line 700 #00aa00');
+    expect(calls.some((c) => c.startsWith('pill TP 600.00/#00aa00'))).toBe(true);
+  });
+
+  it('with onLabelMove the label follows the pointer sideways while dragged, and stays there', () => {
+    const layer = new TradingLayer(() => {});
+    layer.setLabelOptions({ align: 'right', buttons: false });
+    const onLabelMove = vi.fn();
+    const line = layer.addOrder({ price: 300, quantity: 1, side: 'sell', label: 'TP', onMove: () => {}, onLabelMove });
+    draw(layer);
+    layer.beginDrag(line.id);
+    layer.dragTo(320, 200);
+    // '매도 TP 1' is 7×7+16 = 65 wide: centered on 200.
+    expect(draw(layer)).toContain('pill 매도 TP 1/#aa0000 @167.5,680');
+    layer.endDrag();
+    expect(onLabelMove).toHaveBeenCalledWith(0.25);
+    expect(draw(layer)).toContain('pill 매도 TP 1/#aa0000 @167.5,680');
   });
 });
 

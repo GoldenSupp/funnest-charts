@@ -1,7 +1,43 @@
 import type { Bar } from '../types.js';
 import { inRect, type PillSegment, type Rect } from '../render/painter.js';
 import { formatPrice } from '../price.js';
+import { withAlpha } from '../render/indicator-draw.js';
 import { newId, type AxisBadge, type ObjectHit, type ObjectRenderContext } from './types.js';
+
+/**
+ * A tab drawn beside a line's label that pulls a new price out of the line: dragged up or down, a
+ * dashed line follows the pointer, and on release `onPull` gets its price — a take-profit or a
+ * stop-loss pulled out of a position or an order being placed, as exchanges' "TP / SL" tabs.
+ */
+export interface PullTab {
+  text: string;
+  /** Its color: the chart's up or down color. */
+  tone: 'up' | 'down';
+  /** The dashed line's label while pulling (say the P&L at that price); default `text`. */
+  preview?: (price: number) => string;
+  /** Keeps the pulled price where it may go (a take-profit on its side of the entry). */
+  clamp?: (price: number) => number;
+  /** `at`: where across the plot (0…1) it was let go — for a label that stays there (`labelAt`). */
+  onPull(price: number, at: number): void;
+}
+
+/** A button on a line's label (after its text, before the ×): an order's size, 매수 / 매도… */
+export interface LabelAction {
+  text: string;
+  /** The chart's up or down color; default the line's own. */
+  tone?: 'up' | 'down';
+  /**
+   * `button` (default): filled, in its tone, with room around the text. `field`: a soft box with a
+   * ⌄, read as a value you can open and change (an order's size, its type).
+   */
+  look?: 'button' | 'field';
+  /** Joined to the button before it: one pill, a thin divider between (a split button: act | ⌄). */
+  attach?: boolean;
+  /** A drawn ⌄ after the text (alone, with no text: a narrow "more" part). */
+  chevron?: boolean;
+  /** `rect`: where the button is on the page (client coordinates; a split button's whole), to open something there. */
+  onClick(rect: { x: number; y: number; w: number; h: number }): void;
+}
 
 export interface PositionLineOptions {
   /** Average entry price. */
@@ -10,6 +46,8 @@ export interface PositionLineOptions {
   side: 'long' | 'short';
   /** Overrides the default "평균단가" / "Avg" text. */
   label?: string;
+  /** Tabs beside the label to pull a take-profit or stop-loss out of it. */
+  pulls?: PullTab[];
   /**
    * Decimals of the P&L amount (it is money, not a price): e.g. 2 for a USDT position, so a
    * −0.16 USDT loss on BTC (priced in whole dollars) reads −0.16, not 0. Default: the price's.
@@ -25,6 +63,7 @@ export function positionPnlText(
   pos: Pick<PositionLineOptions, 'price' | 'quantity' | 'side' | 'pnlPrecision'>,
   last: number,
   formatPriceOf: (p: number) => string,
+  format: TradingLabelOptions['pnlFormat'] = 'both',
 ): { text: string; pnl: number } {
   const dir = pos.side === 'long' ? 1 : -1;
   const pnl = (last - pos.price) * pos.quantity * dir;
@@ -32,7 +71,9 @@ export function positionPnlText(
   const amount = pos.pnlPrecision === undefined ? formatPriceOf(pnl) : formatPrice(pnl, pos.pnlPrecision);
   const sign = pnl > 0 && Number(amount.replace(/,/g, '')) !== 0 ? '+' : '';
   const pctSign = pct > 0 && Number(pct.toFixed(2)) !== 0 ? '+' : '';
-  return { text: `${sign}${amount} (${pctSign}${pct.toFixed(2)}%)`, pnl };
+  const percent = `${pctSign}${pct.toFixed(2)}%`;
+  const text = format === 'amount' ? `${sign}${amount}` : format === 'percent' ? percent : `${sign}${amount} (${percent})`;
+  return { text, pnl };
 }
 
 export interface OrderLineOptions {
@@ -41,6 +82,13 @@ export interface OrderLineOptions {
   side: 'buy' | 'sell';
   /** Extra text such as "지정가" or "STOP". */
   label?: string;
+  /** What compact labels show instead of `label` ("TP" for "익절 ≥"). */
+  shortLabel?: string;
+  /**
+   * The order closes (part of) this position: its label shows the P&L it would make at the line's
+   * price for its quantity — following a drag.
+   */
+  closes?: { entryPrice: number; side: 'long' | 'short'; pnlPrecision?: number };
   /**
    * Called when the user drags the line to a new (tick-snapped) price. The line moves
    * immediately; return `false` (or reject) to snap it back, e.g. when the broker refuses.
@@ -48,17 +96,39 @@ export interface OrderLineOptions {
   onMove?: (price: number) => void | boolean | Promise<void | boolean>;
   /** Shows an × button on the label. */
   onCancel?: () => void;
+  /** Tabs beside the label to pull a new price out of it. */
+  pulls?: PullTab[];
+  /** Keeps a drag where the line may go (a stop on its side of the entry). */
+  clamp?: (price: number) => number;
+  /** Its color: the chart's up or down color instead of the side's (a take-profit in the up color). */
+  tone?: 'up' | 'down';
+  /** A faint gradient from the line to this price (a take-profit's or stop's reach from the entry). */
+  zoneTo?: number;
+  /**
+   * Where across the plot (0…1, the label's middle) its label sits instead of the chosen alignment.
+   * With `onLabelMove`, a drag moves the label with the pointer — sideways too — and reports where.
+   */
+  labelAt?: number;
+  onLabelMove?: (at: number) => void;
+  /** Buttons on the label. */
+  actions?: LabelAction[];
 }
 
 /** A price alert shown as a dotted line with a bell label. The alert logic itself is yours. */
 export interface AlertLineOptions {
   price: number;
-  /** Overrides the default "알림" / "Alert" text. */
+  /** Overrides the default "알림" / "Alert" text. `''` with `actions`: the buttons alone, no text. */
   label?: string;
   /** Called when the user drags the line; same contract as OrderLineOptions.onMove. */
   onMove?: (price: number) => void | boolean | Promise<void | boolean>;
   /** Shows an × button on the label. */
   onCancel?: () => void;
+  /** Tabs beside the label to pull a new price out of it (an order draft's TP / SL). */
+  pulls?: PullTab[];
+  /** Keeps a drag where the line may go (an order's price between its TP and SL). */
+  clamp?: (price: number) => number;
+  /** Buttons on the label (an order draft's size, 매수 / 매도). */
+  actions?: LabelAction[];
 }
 
 export interface ExecutionMarker {
@@ -79,14 +149,25 @@ export interface TradingLabelOptions {
   side: boolean;
   /** The line's price inside the label (the price axis always shows it). */
   price: boolean;
+  /** Orders: what the line is — 지정가, 익절 ≥, 손절 ≤… (the order's own `label`). */
+  kind: boolean;
   quantity: boolean;
+  /** The size as the quantity, or as its value (quantity × price). */
+  size: 'quantity' | 'value';
   /** Positions: P&L against the last price. */
   pnl: boolean;
+  /** Positions: P&L as amount and percent, the amount only, or the percent only. */
+  pnlFormat: 'both' | 'amount' | 'percent';
   /** The × on cancellable lines. */
   buttons: boolean;
   align: 'left' | 'center' | 'right';
   /** Draw lines across the whole chart; off, only from the label to the price axis. */
   fullWidth: boolean;
+  /**
+   * Short labels, as exchanges draw them: no price (the axis shows it), an order's `shortLabel`
+   * (or its kind, or else its direction) — not both — and spaces for separators.
+   */
+  compact: boolean;
   /**
    * Fill markers: 'letter' — B / S in a badge with a stem to the bar; 'arrow' — ▲ / ▼ in the same
    * badge; 'triangle' — a bare triangle (the look before 0.7.1).
@@ -98,11 +179,15 @@ export interface TradingLabelOptions {
 export const DEFAULT_TRADING_LABEL_OPTIONS: TradingLabelOptions = {
   side: true,
   price: false,
+  kind: true,
   quantity: true,
+  size: 'quantity',
   pnl: true,
+  pnlFormat: 'both',
   buttons: true,
   align: 'left',
   fullWidth: true,
+  compact: false,
   marker: 'letter',
   markerSize: 'normal',
 };
@@ -151,9 +236,65 @@ const LABEL_X = 12;
  */
 const LABEL_RIGHT = 32;
 const LABEL_HEIGHT = 20;
-const LABEL_GAP = 6;
+/** Space between labels stacked on each other. */
+const LABEL_STACK_GAP = 2;
+/** A moved label's stem stands this far in from its anchored edge. */
+const STEM_INSET = 10;
+/** Between pull tabs, and between them and the label. */
+const TAB_GAP = 3;
+/** `a` with `t` of `b` mixed in (hex or rgb() colors; `a` as is otherwise): a solid tint that hides what is under it. */
+function mixColor(a: string, b: string, t: number): string {
+  const rgb = (c: string) => {
+    const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(c);
+    if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+    let h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c)?.[1];
+    if (!h) return null;
+    if (h.length === 3) h = [...h].map((ch) => ch + ch).join('');
+    return [0, 2, 4].map((i) => parseInt(h!.slice(i, i + 2), 16));
+  };
+  const x = rgb(a);
+  const y = rgb(b);
+  if (!x || !y) return a;
+  return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Between a label and its buttons, and between the buttons: each its own pill, to read as one. */
+const ACTION_GAP = 4;
 const ORDER_DASH: readonly [number, number] = [6, 4];
 const ALERT_DASH: readonly [number, number] = [2, 3];
+
+/**
+ * Where labels go so none covers another: `items` are the lines' y (and whether a label should stay
+ * on its line); returns each label's center y, in the same order. Labels closer than `step` stack in
+ * their lines' order (the higher price above, at the same price the fixed one below), centered on
+ * their fixed ones — or on their own lines when none is fixed — and kept within `min`..`max`.
+ */
+export function stackLabels(items: readonly { y: number; fixed?: boolean }[], step: number, min: number, max: number): number[] {
+  const order = items.map((_, i) => i).sort((a, b) => items[a]!.y - items[b]!.y || Number(!!items[a]!.fixed) - Number(!!items[b]!.fixed) || a - b);
+  const clusters: { idx: number[]; top: number }[] = [];
+  const settle = (cl: { idx: number[]; top: number }) => {
+    const fixed = cl.idx.map((i, k) => ({ i, k })).filter(({ i }) => items[i]!.fixed);
+    const by = fixed.length ? fixed : cl.idx.map((i, k) => ({ i, k }));
+    const top = by.reduce((sum, { i, k }) => sum + items[i]!.y - k * step, 0) / by.length;
+    const span = (cl.idx.length - 1) * step;
+    cl.top = max - min >= span ? Math.min(Math.max(top, min), max - span) : top;
+  };
+  for (const i of order) {
+    clusters.push({ idx: [i], top: items[i]!.y });
+    settle(clusters[clusters.length - 1]!);
+    while (clusters.length > 1) {
+      const a = clusters[clusters.length - 2]!;
+      const b = clusters[clusters.length - 1]!;
+      if (a.top + a.idx.length * step <= b.top + 1e-9) break;
+      clusters.pop();
+      a.idx.push(...b.idx);
+      settle(a);
+    }
+  }
+  const out = new Array<number>(items.length);
+  for (const cl of clusters) cl.idx.forEach((i, k) => (out[i] = cl.top + k * step));
+  return out;
+}
 
 /** Position (average price) lines, draggable order lines and execution markers. */
 export class TradingLayer {
@@ -167,7 +308,15 @@ export class TradingLayer {
    * last-price line, other lines, drawings), so nothing runs across a label or its ×.
    */
   private pendingLabels: (() => void)[] = [];
-  private drag: { id: string; price: number } | null = null;
+  private drag: { id: string; price: number; x?: number } | null = null;
+  /** The label buttons of the last render, by line. */
+  private actionRects = new Map<string, Rect[]>();
+  private buttonRects = new Map<string, Rect[]>();
+  private plotWidth = 0;
+  /** The pull tabs of the last render, by line. */
+  private pullRects = new Map<string, Rect[]>();
+  /** A tab being pulled: from which line, and where to now. */
+  private pull: { id: string; index: number; price: number; x?: number } | null = null;
   private groups: ExecutionGroup[] = [];
   private labelOptions: TradingLabelOptions = { ...DEFAULT_TRADING_LABEL_OPTIONS };
 
@@ -250,6 +399,14 @@ export class TradingLayer {
       const rects = this.labelRects.get(id);
       if (rects?.cancel && inRect(rects.cancel, x, y, pad)) return { kind: 'order', id, part: 'cancel' };
     }
+    for (const [id, rects] of this.actionRects) {
+      const index = rects.findIndex((r) => inRect(r, x, y, pad / 2));
+      if (index >= 0) return { kind: 'action', id, index };
+    }
+    for (const [id, rects] of this.pullRects) {
+      const index = rects.findIndex((r) => inRect(r, x, y, pad / 2));
+      if (index >= 0) return { kind: 'pull', id, index };
+    }
     // Labels: exact (no pad) first, so of two labels close together the one under the pointer wins.
     for (const exact of [true, false]) {
       for (const [id, order] of this.orders) {
@@ -275,9 +432,19 @@ export class TradingLayer {
     if (order?.onMove) this.drag = { id, price: order.price };
   }
 
-  dragTo(price: number): void {
+  /** `x`: the pointer across the plot — a label that follows it (`onLabelMove`) goes there too. */
+  dragTo(price: number, x?: number): void {
     if (!this.drag) return;
-    this.drag.price = price;
+    const order = this.orders.get(this.drag.id);
+    this.drag.price = order?.clamp ? order.clamp(price) : price;
+    if (x !== undefined && order?.onLabelMove) this.drag.x = x;
+    this.onChange();
+  }
+
+  /** Drops a drag without moving anything (a press that turned out to be a click). */
+  cancelDrag(): void {
+    if (!this.drag) return;
+    this.drag = null;
     this.onChange();
   }
 
@@ -285,6 +452,11 @@ export class TradingLayer {
     const drag = this.drag;
     this.drag = null;
     const order = drag && this.orders.get(drag.id);
+    if (drag && order?.onLabelMove && drag.x !== undefined && this.plotWidth > 0) {
+      const at = Math.max(0, Math.min(1, drag.x / this.plotWidth));
+      order.labelAt = at;
+      order.onLabelMove(at);
+    }
     if (!drag || !order || drag.price === order.price) {
       this.onChange();
       return;
@@ -306,6 +478,41 @@ export class TradingLayer {
     }
   }
 
+  private tabsOf(id: string): PullTab[] | undefined {
+    return (this.positions.get(id) ?? this.orders.get(id))?.pulls;
+  }
+
+  beginPull(id: string, index: number): void {
+    const line = this.positions.get(id) ?? this.orders.get(id);
+    if (line?.pulls?.[index]) this.pull = { id, index, price: line.price };
+  }
+
+  pullTo(price: number, x?: number): void {
+    if (!this.pull) return;
+    const clamp = this.tabsOf(this.pull.id)?.[this.pull.index]?.clamp;
+    this.pull.price = clamp ? clamp(price) : price;
+    if (x !== undefined) this.pull.x = x;
+    this.onChange();
+  }
+
+  /** Let go: the tab's `onPull` gets the price, if it moved off its line. */
+  endPull(moved: boolean): void {
+    const pull = this.pull;
+    this.pull = null;
+    this.onChange();
+    if (!pull || !moved) return;
+    const line = this.positions.get(pull.id) ?? this.orders.get(pull.id);
+    const at = pull.x !== undefined && this.plotWidth > 0 ? Math.max(0, Math.min(1, pull.x / this.plotWidth)) : 1;
+    if (line && line.price !== pull.price) this.tabsOf(pull.id)?.[pull.index]?.onPull(pull.price, at);
+  }
+
+  /** A label button clicked: `toClient` turns its rect into page coordinates. */
+  action(id: string, index: number, toClient: (r: Rect) => Rect): void {
+    const rect = this.buttonRects.get(id)?.[index];
+    const button = this.orders.get(id)?.actions?.[index];
+    if (rect && button) button.onClick(toClient(rect));
+  }
+
   cancel(id: string): void {
     this.orders.get(id)?.onCancel?.();
   }
@@ -321,6 +528,10 @@ export class TradingLayer {
     badges: AxisBadge[],
   ): void {
     this.labelRects.clear();
+    this.pullRects.clear();
+    this.actionRects.clear();
+    this.buttonRects.clear();
+    this.plotWidth = c.plotWidth;
     this.pendingLabels = [];
     const last = bars[bars.length - 1];
     const visible = (y: number) => y >= 0 && y <= c.height;
@@ -449,99 +660,255 @@ export class TradingLayer {
       if (g.count > 1) p.text(String(g.count), g.x + markR + 4, g.y, color, 'left', 'middle');
     }
 
-    // Labels sit at the chosen side (left, centre, right). Labels of lines at nearly the same
-    // price would cover each other: each one moves past the ones it would overlap — rightwards,
-    // or leftwards when aligned right. Clicks follow the label.
+    // Labels sit at the chosen side (left, centre, right), on their lines. Lines at nearly the same
+    // price would put their labels on each other: those stack up and down instead (in price order,
+    // a position's label staying on its line), each joined to its line by a short stem — sideways
+    // they would spread over the candles (2026-12-16). Clicks follow the label.
     const opts = this.labelOptions;
-    const placed: Rect[] = [];
-    const placeX = (width: number, y: number) => {
-      const toLeft = opts.align === 'right';
-      let x = opts.align === 'left' ? LABEL_X : toLeft ? c.plotWidth - width - LABEL_RIGHT : (c.plotWidth - width) / 2;
-      for (let moved = true; moved; ) {
-        moved = false;
-        for (const r of placed) {
-          const overlapsY = Math.abs(r.y + LABEL_HEIGHT / 2 - y) < LABEL_HEIGHT + 2;
-          if (overlapsY && x < r.x + r.w + LABEL_GAP && x + width > r.x - LABEL_GAP) {
-            x = toLeft ? r.x - width - LABEL_GAP : r.x + r.w + LABEL_GAP;
-            moved = true;
-          }
-        }
-      }
-      placed.push({ x, y: y - LABEL_HEIGHT / 2, w: width, h: LABEL_HEIGHT });
-      return x;
-    };
-    /**
-     * The line now; its label later, over every line (renderLabels). Without full width the line
-     * runs from the label to the axis. Returns where each label segment goes.
-     */
-    const drawLine = (y: number, color: string, segments: PillSegment[], dash?: readonly [number, number], after?: (rects: Rect[]) => void) => {
-      if (segments.length === 0) {
-        p.hLine(y, 0, c.plotWidth, color, dash);
-        return null;
-      }
-      const x = placeX(p.pillWidth(segments), y);
-      const from = opts.fullWidth ? 0 : Math.min(x + p.pillWidth(segments), c.plotWidth);
-      p.hLine(y, from, c.plotWidth, color, dash);
-      const rects: Rect[] = [];
-      let cx = x;
-      for (const seg of segments) {
-        const w = p.pillWidth([seg]);
-        rects.push({ x: cx, y: y - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT });
-        cx += w;
-      }
-      // Drawn later: in the font it was measured in (the axis text between may set another).
-      const font = p.ctx.font;
-      this.pendingLabels.push(() => {
-        p.ctx.font = font;
-        p.pill(segments, x, y, LABEL_HEIGHT);
-        after?.(rects);
-      });
-      return rects;
-    };
+    interface Line {
+      y: number;
+      color: string;
+      segments: PillSegment[];
+      dash?: readonly [number, number];
+      /** Its label stays on the line when it can: positions, and the line being dragged. */
+      fixed: boolean;
+      id?: string;
+      cancellable?: boolean;
+      pulls?: PullTab[];
+      /** Indexes of `segments` that are label buttons. */
+      actions?: number[];
+      /** Buttons joined to the one before them (no gap; a divider). */
+      joins?: number[];
+      /** The label's middle across the plot, when it doesn't follow the alignment. */
+      centerX?: number;
+    }
+    const sizeText = (quantity: number, price: number, precision: number | undefined) =>
+      opts.size === 'value' ? formatPrice(quantity * price, precision ?? 2) : String(quantity);
+    const lines: Line[] = [];
 
-    for (const pos of this.positions.values()) {
+    for (const [posId, pos] of this.positions) {
       const y = c.priceToY(pos.price);
       badges.push({ y, text: c.formatPrice(pos.price), bg: palette.text, fg: palette.background });
       if (!visible(y)) continue;
-      const main = [opts.side ? (pos.label ?? labels.position) : '', opts.price ? c.formatPrice(pos.price) : '', opts.quantity ? String(pos.quantity) : '']
+      const main = [
+        opts.side ? (pos.label ?? labels.position) : '',
+        opts.price && !opts.compact ? c.formatPrice(pos.price) : '',
+        opts.quantity ? sizeText(pos.quantity, last?.close ?? pos.price, pos.pnlPrecision) : '',
+      ]
         .filter(Boolean)
-        .join(' · ');
+        .join(opts.compact ? ' ' : ' · ');
       const segments: PillSegment[] = main ? [{ text: main, bg: palette.text, fg: palette.background }] : [];
       if (last && opts.pnl) {
-        const { text, pnl } = positionPnlText(pos, last.close, c.formatPrice);
+        const { text, pnl } = positionPnlText(pos, last.close, c.formatPrice, opts.pnlFormat);
         segments.push({
           text,
           bg: pnl >= 0 ? palette.up : palette.down,
           fg: '#FFFFFF',
         });
       }
-      drawLine(y, palette.text, segments);
+      lines.push({ y, color: palette.text, segments, fixed: true, id: posId, ...(pos.pulls?.length ? { pulls: pos.pulls } : {}) });
     }
 
     for (const [id, order] of this.orders) {
       const price = this.drag?.id === id ? this.drag.price : order.price;
       const y = c.priceToY(price);
-      const color = order.alert ? palette.textSecondary : order.side === 'buy' ? palette.up : palette.down;
+      const color = order.tone ? (order.tone === 'up' ? palette.up : palette.down) : order.alert ? palette.textSecondary : order.side === 'buy' ? palette.up : palette.down;
+      // A take-profit's or stop's reach: a faint gradient from its line back to the entry.
+      if (order.zoneTo !== undefined && !order.alert) {
+        const zy = c.priceToY(order.zoneTo);
+        const g = p.ctx.createLinearGradient(0, y, 0, zy);
+        g.addColorStop(0, withAlpha(color, 0.16));
+        g.addColorStop(1, withAlpha(color, 0.02));
+        p.ctx.save();
+        p.ctx.fillStyle = g;
+        p.ctx.fillRect(0, Math.min(y, zy), c.plotWidth, Math.abs(zy - y));
+        p.ctx.restore();
+      }
       badges.push({ y, text: c.formatPrice(price), bg: color, fg: '#FFFFFF' });
       if (!visible(y)) continue;
-      // The custom label (지정가, 익절, 알림…) always shows; direction, price and size follow the options.
+      // An alert's own label (알림, 청산 가격…) always shows; an order's direction, kind, price and
+      // size follow the options.
+      const direction = order.side === 'buy' ? labels.buy : labels.sell;
+      const kind = opts.kind ? ((opts.compact ? order.shortLabel : undefined) ?? order.label) : undefined;
       const main = (
         order.alert
-          ? [order.label ?? labels.alert, opts.price ? c.formatPrice(price) : '']
-          : [opts.side ? (order.side === 'buy' ? labels.buy : labels.sell) : '', order.label, opts.price ? c.formatPrice(price) : '', opts.quantity ? String(order.quantity) : '']
+          ? [order.label ?? labels.alert, opts.price && !opts.compact ? c.formatPrice(price) : '']
+          : opts.compact
+            ? [kind || (opts.side ? direction : ''), opts.quantity && order.quantity ? sizeText(order.quantity, price, order.closes?.pnlPrecision) : '']
+            : [opts.side ? direction : '', kind, opts.price ? c.formatPrice(price) : '', opts.quantity && order.quantity ? sizeText(order.quantity, price, order.closes?.pnlPrecision) : '']
       )
         .filter(Boolean)
         .join(' ');
       const cancellable = !!order.onCancel && opts.buttons;
-      const segments: PillSegment[] = [{ text: main || c.formatPrice(price), bg: color, fg: '#FFFFFF' }];
+      // An empty label with buttons (an order being placed from the chart): the buttons alone.
+      const bare = !main && order.label === '' && !!order.actions?.length;
+      const segments: PillSegment[] = bare ? [] : [{ text: main || c.formatPrice(price), bg: color, fg: '#FFFFFF' }];
+      // No size yet (an order still being typed): no P&L to show.
+      if (order.closes && opts.pnl && !order.alert && order.quantity) {
+        const { text, pnl } = positionPnlText(
+          {
+            price: order.closes.entryPrice,
+            quantity: order.quantity,
+            side: order.closes.side,
+            ...(order.closes.pnlPrecision === undefined ? {} : { pnlPrecision: order.closes.pnlPrecision }),
+          },
+          price,
+          c.formatPrice,
+          opts.pnlFormat,
+        );
+        segments.push({ text, bg: pnl >= 0 ? palette.up : palette.down, fg: '#FFFFFF' });
+      }
+      const actions: number[] = [];
+      const joins: number[] = [];
+      for (const a of order.actions ?? []) {
+        if (a.attach && actions.length) joins.push(segments.length);
+        actions.push(segments.length);
+        const tone = a.tone ? (a.tone === 'up' ? palette.up : palette.down) : color;
+        segments.push(
+          a.look === 'field'
+            ? { text: a.text, bg: mixColor(palette.background, palette.text, 0.14), fg: palette.text, border: mixColor(palette.background, palette.text, 0.3), padding: 9, chevron: true }
+            : { text: a.text, bg: tone, fg: '#FFFFFF', padding: a.text ? 12 : 5, ...(a.chevron ? { chevron: true } : {}) },
+        );
+      }
       if (cancellable) segments.push({ text: '×', bg: color, fg: '#FFFFFF', padding: 7 });
-      const rects = drawLine(y, color, segments, order.alert ? ALERT_DASH : ORDER_DASH, (r) => {
-        if (cancellable && r[1]) p.vLine(r[1].x, y - 6, y + 6, 'rgba(255,255,255,0.4)');
-      })!;
-      this.labelRects.set(id, {
-        label: { x: rects[0]!.x, y: rects[0]!.y, w: rects.reduce((w, r) => w + r.w, 0), h: LABEL_HEIGHT },
-        cancel: cancellable ? rects[1]! : null,
+      const dragX = this.drag?.id === id ? this.drag.x : undefined;
+      const centerX = dragX ?? (order.labelAt !== undefined ? order.labelAt * c.plotWidth : undefined);
+      lines.push({
+        y,
+        color,
+        segments,
+        dash: order.alert ? ALERT_DASH : ORDER_DASH,
+        fixed: this.drag?.id === id,
+        id,
+        cancellable,
+        ...(order.pulls?.length ? { pulls: order.pulls } : {}),
+        ...(actions.length ? { actions } : {}),
+        ...(joins.length ? { joins } : {}),
+        ...(centerX !== undefined ? { centerX } : {}),
       });
+    }
+
+    const labelled = lines.filter((l) => l.segments.length > 0);
+    const centers = stackLabels(
+      labelled.map((l) => ({ y: l.y, fixed: l.fixed })),
+      LABEL_HEIGHT + LABEL_STACK_GAP,
+      LABEL_HEIGHT / 2,
+      c.height - LABEL_HEIGHT / 2,
+    );
+    const centerOf = new Map(labelled.map((l, i) => [l, centers[i]!]));
+
+    for (const line of lines) {
+      const { y, color, segments, dash } = line;
+      const ly = centerOf.get(line);
+      if (ly === undefined) {
+        p.hLine(y, 0, c.plotWidth, color, dash);
+        continue;
+      }
+      // Buttons are pills of their own: a gap before each, and before what follows one.
+      const acts = new Set(line.actions ?? []);
+      const joined = new Set(line.joins ?? []);
+      const gapBefore = (i: number) => i > 0 && !joined.has(i) && (acts.has(i) || acts.has(i - 1));
+      const gaps = segments.reduce((n, _, i) => n + (gapBefore(i) ? 1 : 0), 0);
+      const width = p.pillWidth(segments) + gaps * ACTION_GAP;
+      const placeAt = (w: number, center: number) => Math.max(LABEL_X, Math.min(c.plotWidth - w - LABEL_RIGHT, center - w / 2));
+      const x =
+        line.centerX !== undefined
+          ? placeAt(width, line.centerX)
+          : opts.align === 'left'
+            ? LABEL_X
+            : opts.align === 'right'
+              ? c.plotWidth - width - LABEL_RIGHT
+              : (c.plotWidth - width) / 2;
+      // Moved off its line: a stem from the label's edge (on the side it is anchored to) down or up to it.
+      const moved = Math.abs(ly - y) > 0.5;
+      const stemX =
+        line.centerX !== undefined ? x + width / 2 : opts.align === 'left' ? x + STEM_INSET : opts.align === 'right' ? x + width - STEM_INSET : x + width / 2;
+      // Without full width the line runs from the label (its stem, when moved) to the axis.
+      const from = opts.fullWidth ? 0 : Math.min(moved ? stemX : x + width, c.plotWidth);
+      p.hLine(y, from, c.plotWidth, color, dash);
+      const rects: Rect[] = [];
+      const runs: { start: number; x: number }[] = [];
+      let cx = x;
+      segments.forEach((seg, i) => {
+        if (gapBefore(i)) cx += ACTION_GAP;
+        if (i === 0 || gapBefore(i)) runs.push({ start: i, x: cx });
+        const w = p.pillWidth([seg]);
+        rects.push({ x: cx, y: ly - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT });
+        cx += w;
+      });
+      // Pull tabs: before the label (after it when the label is at the left edge).
+      const tabs: { seg: PillSegment; rect: Rect }[] = [];
+      if (line.pulls && line.id) {
+        const segs = line.pulls.map((tab): PillSegment => ({ text: tab.text, bg: tab.tone === 'up' ? palette.up : palette.down, fg: '#FFFFFF', padding: 6 }));
+        const widths = segs.map((seg) => p.pillWidth([seg]));
+        const total = widths.reduce((a, b) => a + b, 0) + TAB_GAP * (segs.length - 1);
+        let tx = opts.align === 'left' && line.centerX === undefined ? x + width + TAB_GAP : x - total - TAB_GAP;
+        segs.forEach((seg, i) => {
+          tabs.push({ seg, rect: { x: tx, y: ly - LABEL_HEIGHT / 2, w: widths[i]!, h: LABEL_HEIGHT } });
+          tx += widths[i]! + TAB_GAP;
+        });
+        this.pullRects.set(line.id, tabs.map((tab) => tab.rect));
+      }
+      const pulling = this.pull && line.id === this.pull.id ? this.pull : null;
+      const pullTab = pulling ? line.pulls?.[pulling.index] : undefined;
+      if (pulling && pullTab) {
+        // The line being pulled out: dashed, in the tab's color, with its preview at the label's side.
+        const tone = pullTab.tone === 'up' ? palette.up : palette.down;
+        const py = c.priceToY(pulling.price);
+        p.hLine(py, 0, c.plotWidth, tone, ORDER_DASH);
+        badges.push({ y: py, text: c.formatPrice(pulling.price), bg: tone, fg: '#FFFFFF' });
+        const ghost: PillSegment[] = [{ text: pullTab.preview?.(pulling.price) ?? pullTab.text, bg: tone, fg: '#FFFFFF' }];
+        const gw = p.pillWidth(ghost);
+        const gx =
+          pulling.x !== undefined
+            ? placeAt(gw, pulling.x)
+            : opts.align === 'left'
+              ? LABEL_X
+              : opts.align === 'right'
+                ? c.plotWidth - gw - LABEL_RIGHT
+                : (c.plotWidth - gw) / 2;
+        const gFont = p.ctx.font;
+        this.pendingLabels.push(() => {
+          p.ctx.font = gFont;
+          p.pill(ghost, gx, py, LABEL_HEIGHT);
+        });
+      }
+      // Drawn later, over every line: in the font it was measured in (the axis text between may set another).
+      const font = p.ctx.font;
+      const cancellable = !!line.cancellable;
+      this.pendingLabels.push(() => {
+        p.ctx.font = font;
+        if (moved) p.vLine(stemX, ly < y ? ly + LABEL_HEIGHT / 2 : ly - LABEL_HEIGHT / 2, y, color);
+        for (const tab of tabs) p.pill([tab.seg], tab.rect.x, ly, LABEL_HEIGHT);
+        runs.forEach((run, r) => p.pill(segments.slice(run.start, runs[r + 1]?.start ?? segments.length), run.x, ly, LABEL_HEIGHT));
+        // The × is the last segment (after the P&L, if any): a thin divider before it, unless it stands alone.
+        const last = rects.length - 1;
+        if (cancellable && last > 0 && !gapBefore(last)) p.vLine(rects[last]!.x, ly - 6, ly + 6, 'rgba(255,255,255,0.4)');
+        for (const i of joined) p.vLine(rects[i]!.x, ly - 6, ly + 6, 'rgba(255,255,255,0.45)');
+      });
+      if (line.id && line.actions) {
+        this.actionRects.set(line.id, line.actions.map((i) => rects[i]!));
+        // What a click reports: the whole button, both parts of a split one (a panel opened from
+        // either part sits under all of it, and a press anywhere on it is "on the button").
+        this.buttonRects.set(
+          line.id,
+          line.actions.map((i) => {
+            let a = i;
+            let b = i;
+            while (joined.has(a)) a--;
+            while (joined.has(b + 1)) b++;
+            const first = rects[a]!;
+            const end = rects[b]!;
+            return { x: first.x, y: first.y, w: end.x + end.w - first.x, h: first.h };
+          }),
+        );
+      }
+      if (line.id && this.orders.has(line.id)) {
+        this.labelRects.set(line.id, {
+          label: { x, y: ly - LABEL_HEIGHT / 2, w: width, h: LABEL_HEIGHT },
+          cancel: cancellable ? rects[rects.length - 1]! : null,
+        });
+      }
     }
   }
 }

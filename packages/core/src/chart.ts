@@ -295,6 +295,8 @@ export interface ChartLayout {
 
 /** 볼륨 풋프린트: how wide its bars may get, and how wide they open (its numbers show from 64). */
 const FOOTPRINT_MAX_SPACING = 240;
+/** How far a pressed label button must move (px, up or down) before it drags its line instead of clicking. */
+const ACTION_DRAG_SLOP = 4;
 /** Chart types replay can't run on (their bars aren't time bars, or they need trades replay doesn't have). */
 const NO_REPLAY: readonly ChartType[] = ['renko', 'kagi', 'lineBreak', 'pnf', 'footprint'];
 /** 무작위 봉: history read for it (bars), and the bars kept before and after the pick (some context, something to play). */
@@ -474,6 +476,8 @@ export class Chart {
   private chartType: ChartType = 'candles';
   private magnet: MagnetMode = 'off';
   private objectDrag: ObjectHit | null = null;
+  /** A label button pressed: where, and whether it has turned into dragging its line. */
+  private actionPress: { y: number; dragging?: boolean } | null = null;
   /** The press on a drawing that was already selected: releasing it without a drag edits its text. */
   private reclick: { id: string; x: number; y: number } | null = null;
 
@@ -4079,7 +4083,13 @@ export class Chart {
           if (at) this.drawings.beginDrag(at.coords, hit.id, hit.part, x, y - at.top);
         }
         else if (hit.kind === 'execution') this.setTooltip(hit.key); // tap shows details on touch
-        else if (hit.part === 'line') this.trading.beginDrag(hit.id);
+        else if (hit.kind === 'pull') this.trading.beginPull(hit.id, hit.index);
+        else if (hit.kind === 'order' && hit.part === 'line') this.trading.beginDrag(hit.id);
+        // A label's button is also a handle: pressed and moved, it drags the line; a tap clicks it.
+        else if (hit.kind === 'action') {
+          this.actionPress = { y };
+          this.trading.beginDrag(hit.id);
+        }
       },
       objectMove: (x, y, shift) => {
         const hit = this.objectDrag;
@@ -4089,7 +4099,13 @@ export class Chart {
           if (at) this.drawings.dragTo(at.coords, x, y - at.top, shift);
         }
         else if (hit.kind === 'order' && hit.part === 'line') {
-          this.trading.dragTo(roundToTick(this.mainScale.yToPrice(y), this.tickSize));
+          this.trading.dragTo(roundToTick(this.mainScale.yToPrice(y), this.tickSize), x);
+        } else if (hit.kind === 'pull') this.trading.pullTo(roundToTick(this.mainScale.yToPrice(y), this.tickSize), x);
+        else if (hit.kind === 'action' && this.actionPress) {
+          // Not until it's clearly a drag: a hand that shakes on a tap doesn't move the price.
+          if (Math.abs(y - this.actionPress.y) < ACTION_DRAG_SLOP && !this.actionPress.dragging) return;
+          this.actionPress.dragging = true;
+          this.trading.dragTo(roundToTick(this.mainScale.yToPrice(y), this.tickSize), x);
         }
       },
       objectUp: (moved) => {
@@ -4102,7 +4118,18 @@ export class Chart {
           const again = this.reclick;
           if (!moved && again && again.id === hit.id && this.drawings.textEditable(hit.id)) this.emitTextEdit(again.id, again.x, again.y);
         } else if (hit.kind === 'order' && hit.part === 'line') this.trading.endDrag();
-        else if (hit.kind === 'order' && !moved) this.trading.cancel(hit.id);
+        else if (hit.kind === 'pull') this.trading.endPull(moved);
+        else if (hit.kind === 'action') {
+          const dragged = !!this.actionPress?.dragging;
+          this.actionPress = null;
+          if (dragged) this.trading.endDrag();
+          else this.trading.cancelDrag();
+          if (!moved && !dragged) {
+            const root = this.root.getBoundingClientRect();
+            this.trading.action(hit.id, hit.index, (r) => ({ x: root.left + r.x, y: root.top + r.y, w: r.w, h: r.h }));
+          }
+        }
+        else if (hit.kind === 'order' && hit.part === 'cancel' && !moved) this.trading.cancel(hit.id);
       },
       hoverObject: (hit) => this.setTooltip(hit?.kind === 'execution' ? hit.key : null),
       clearSelection: () => {

@@ -408,6 +408,8 @@ export class Interaction {
         const hit = this.host.hitObject(p.x, p.y, false);
         hovered = hit;
         if (hit?.kind === 'order') cursor = hit.part === 'cancel' ? 'pointer' : 'ns-resize';
+        else if (hit?.kind === 'pull') cursor = 'move';
+        else if (hit?.kind === 'action') cursor = 'pointer';
         else if (hit?.kind === 'execution') cursor = 'pointer';
         else if (hit?.kind === 'drawing' && this.host.erasing()) cursor = this.host.plotCursor();
         else if (hit) cursor = hit.part === 'body' ? 'move' : 'grab';

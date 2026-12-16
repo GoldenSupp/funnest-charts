@@ -128,7 +128,7 @@ export class Painter {
    */
   /** Width `pill` will take for these segments. */
   pillWidth(segments: readonly PillSegment[]): number {
-    return segments.reduce((w, seg) => w + Math.ceil(this.measure(seg.text)) + (seg.padding ?? 8) * 2, 0);
+    return segments.reduce((w, seg) => w + segWidth(seg, this.measure(seg.text)), 0);
   }
 
   pill(segments: readonly PillSegment[], x: number, y: number, height = 20, radius = 4): Rect[] {
@@ -139,14 +139,34 @@ export class Painter {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     segments.forEach((seg, i) => {
-      const w = Math.ceil(this.measure(seg.text)) + (seg.padding ?? 8) * 2;
+      const w = segWidth(seg, this.measure(seg.text));
       const r = [i === 0 ? radius : 0, i === segments.length - 1 ? radius : 0];
       ctx.fillStyle = seg.bg;
       ctx.beginPath();
       ctx.roundRect(cx, top, w, height, [r[0]!, r[1]!, r[1]!, r[0]!]);
       ctx.fill();
+      if (seg.border) {
+        ctx.strokeStyle = seg.border;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(cx + 0.5, top + 0.5, w - 1, height - 1, [r[0]!, r[1]!, r[1]!, r[0]!]);
+        ctx.stroke();
+      }
       ctx.fillStyle = seg.fg;
       ctx.fillText(seg.text, cx + (seg.padding ?? 8), y);
+      if (seg.chevron) {
+        // A small drawn ⌄ after the text: "opens a choice" (a ▾ glyph sits differently in every font).
+        const mx = cx + w - (seg.padding ?? 8) - CHEVRON_W / 2;
+        ctx.strokeStyle = seg.fg;
+        ctx.lineWidth = 1.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mx - 3.5, y - 1.5);
+        ctx.lineTo(mx, y + 2);
+        ctx.lineTo(mx + 3.5, y - 1.5);
+        ctx.stroke();
+      }
       rects.push({ x: cx, y: top, w, h: height });
       cx += w;
     });
@@ -166,7 +186,15 @@ export interface PillSegment {
   bg: string;
   fg: string;
   padding?: number;
+  /** A 1 px outline inside the segment (an outlined field rather than a filled pill). */
+  border?: string;
+  /** A drawn ⌄ after the text: the segment opens a choice. */
+  chevron?: boolean;
 }
+
+/** Room a chevron takes after the text (its gap included). */
+const CHEVRON_W = 13;
+const segWidth = (seg: PillSegment, textWidth: number) => Math.ceil(textWidth) + (seg.padding ?? 8) * 2 + (seg.chevron ? CHEVRON_W : 0);
 
 export const inRect = (r: Rect, x: number, y: number, pad = 0) =>
   x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;

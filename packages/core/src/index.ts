@@ -55,7 +55,7 @@ export type { Painter } from './render/painter.js';
 export type { Palette } from './render/renderer.js';
 export { magnetPrice, snapToOhlc, WEAK_MAGNET_PX, type MagnetMode } from './objects/magnet.js';
 export { DEFAULT_TRADING_LABEL_OPTIONS } from './objects/trading.js';
-export type { AlertLineOptions, ExecutionGroup, ExecutionMarker, LineHandle, OrderLineOptions, PositionLineOptions, TradingLabelOptions } from './objects/trading.js';
+export type { AlertLineOptions, ExecutionGroup, ExecutionMarker, LabelAction, LineHandle, OrderLineOptions, PositionLineOptions, PullTab, TradingLabelOptions } from './objects/trading.js';
 export type { Execution, OrderInfo, PositionInfo, TradingAdapter, TradingCallbacks } from './objects/trading-sync.js';
 export { bucketStart, TickAggregator, timeZoneOffset } from './realtime.js';
 export type { Tick } from './realtime.js';

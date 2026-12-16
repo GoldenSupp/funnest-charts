@@ -41,6 +41,10 @@ export interface ChartOverlay {
 export type ObjectHit =
   | { kind: 'drawing'; id: string; part: 'body' | number }
   | { kind: 'order'; id: string; part: 'line' | 'cancel' }
+  /** A pull tab on a line's label (`pulls`): dragging it pulls a new price out of that line. */
+  | { kind: 'pull'; id: string; index: number }
+  /** A button on a line's label (`actions`). */
+  | { kind: 'action'; id: string; index: number }
   | { kind: 'execution'; key: string };
 
 /** A badge to draw on the price axis (collected so they render above axis labels). */
