@@ -6,6 +6,8 @@ import type { TablerName } from '../tabler-icons.js';
 /** Menu-row glyphs, drawn at 16px (the row's icon column). 'line' is the drawing tool's own. */
 const GLYPHS: Record<Exclude<MenuIconName, 'line'>, TablerName> = {
   alert: 'bell',
+  // 주문 만들기: a long and a short.
+  order: 'arrows-diff',
   date: 'calendar',
   reset: 'refresh',
   undo: 'arrow-back-up',

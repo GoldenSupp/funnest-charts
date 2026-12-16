@@ -78,7 +78,7 @@ export interface UiState {
  * calendar, 'eye' display, 'clock' time, and the chart's own rows' (undo, redo, smooth, lock,
  * ratio, reset, settings).
  */
-export type MenuIconName = 'alert' | 'line' | 'date' | 'eye' | 'clock' | 'undo' | 'redo' | 'smooth' | 'lock' | 'ratio' | 'reset' | 'settings' | 'copy' | 'fit' | 'maximize' | 'minimize';
+export type MenuIconName = 'alert' | 'order' | 'line' | 'date' | 'eye' | 'clock' | 'undo' | 'redo' | 'smooth' | 'lock' | 'ratio' | 'reset' | 'settings' | 'copy' | 'fit' | 'maximize' | 'minimize';
 
 /** A row in the chart's right-click menu, or a divider. */
 export type ContextMenuItem =
@@ -98,8 +98,9 @@ export type ContextMenuItem =
 export type ContextMenuItems = (target: ChartContextMenu & { chart: Chart }) => ContextMenuItem[];
 
 /**
- * Rows of the + menu on the price axis, at the crosshair's price (mouse only) — e.g. "이 가격에
- * 알림 만들기". A horizontal line at that price is always offered after them.
+ * Rows of the + menu on the price axis, at the crosshair's price (a phone's: on a long-press
+ * crosshair) — e.g. "이 가격에 알림 만들기", "주문 만들기". A horizontal line at that price is always
+ * offered after them.
  */
 export type PriceAxisActions = (target: { price: number; chart: Chart }) => ContextMenuItem[];
 

@@ -801,14 +801,14 @@ const CSS = /* css */ `
 /* Touch: drawn as small as with a mouse (32px sat too big beside the axis); the finger gets 44px tall, 38px wide — not over the axis. */
 .fnc-axis-plus.is-touch .fnc-axis-plus-btn { position: relative; color: var(--fnc-text); }
 .fnc-axis-plus.is-touch .fnc-axis-plus-btn::after { content: ''; position: absolute; inset: -12px -4px -12px -14px; }
-.fnc-axis-plus.is-touch .fnc-menu-item { min-height: 44px; }
+.fnc-axis-plus.is-touch .fnc-menu-item { min-height: 44px; font-size: 13px; }
 .fnc-selbar-action.is-text { width: auto; padding: 0 8px; font-size: 12px; font-weight: 600; }
 .fnc-selbar-action.is-on { color: var(--fnc-accent); }
 /* 삭제 turns red and 알림 yellow under the mouse. */
 .fnc-selbar .fnc-selbar-delete:hover { background: color-mix(in srgb, var(--fnc-danger, #F04452) 14%, transparent); color: var(--fnc-danger, #F04452); }
 .fnc-selbar .fnc-selbar-action.is-alert:hover { background: color-mix(in srgb, #FFB400 20%, transparent); color: #D99A00; }
 .fnc-selbar-action.is-on svg path:first-child { fill: currentColor; }
-.fnc-axis-plus-menu .fnc-menu-item { color: var(--fnc-text); font-weight: 600; }
+.fnc-axis-plus-menu .fnc-menu-item { color: var(--fnc-text); font-size: 13px; font-weight: 500; }
 /* A menu row's glyph: one 18px column, so every label starts at the same x. */
 .fnc-menu-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; color: var(--fnc-text-2); }
 .fnc-menu-icon svg { width: 16px; height: 16px; }
