@@ -579,6 +579,24 @@ describe('TradingLayer labels over lines', () => {
     expect(layer.hitTest((p) => 1000 - p, 400, 900.4, 5)).toEqual({ kind: 'order', id: order.id, part: 'line' });
   });
 
+  it("a position's × (with onClose) closes it; none without", () => {
+    const layer = new TradingLayer(() => {});
+    let closed = 0;
+    const pos = layer.addPosition({ price: 100, quantity: 2, side: 'long', label: '롱 5배', onClose: () => closed++ });
+    const bare = layer.addPosition({ price: 300, quantity: 1, side: 'long', label: '평균단가' });
+    const calls = draw(layer);
+    layer.renderLabels();
+    expect(calls).toContain('pill 롱 5배 · 2 | ×');
+    expect(calls).toContain('pill 평균단가 · 1');
+    const rects = (layer as unknown as { labelRects: Map<string, { cancel: { x: number; y: number; w: number; h: number } | null }> }).labelRects;
+    expect(rects.has(bare.id)).toBe(false);
+    const x = rects.get(pos.id)!.cancel!;
+    const hit = layer.hitTest((p) => 1000 - p, x.x + x.w / 2, 900, 5);
+    expect(hit).toEqual({ kind: 'order', id: pos.id, part: 'cancel' });
+    layer.cancel(pos.id);
+    expect(closed).toBe(1);
+  });
+
   it("right-aligned: the label (its × last) ends clear of the price axis's + (22 px, 4 px in)", () => {
     const layer = new TradingLayer(() => {});
     layer.setLabelOptions({ align: 'right' });

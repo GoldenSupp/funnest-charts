@@ -53,6 +53,8 @@ export interface PositionLineOptions {
    * −0.16 USDT loss on BTC (priced in whole dollars) reads −0.16, not 0. Default: the price's.
    */
   pnlPrecision?: number;
+  /** An × at the end of the label that closes the position (the app asks or closes it at market). */
+  onClose?: () => void;
 }
 
 /**
@@ -395,9 +397,8 @@ export class TradingLayer {
    */
   hitTest(priceToY: (p: number) => number, x: number, y: number, tolerance: number): ObjectHit | null {
     const pad = tolerance / 2;
-    for (const [id] of this.orders) {
-      const rects = this.labelRects.get(id);
-      if (rects?.cancel && inRect(rects.cancel, x, y, pad)) return { kind: 'order', id, part: 'cancel' };
+    for (const [id, rects] of this.labelRects) {
+      if (rects.cancel && inRect(rects.cancel, x, y, pad)) return { kind: 'order', id, part: 'cancel' };
     }
     for (const [id, rects] of this.actionRects) {
       const index = rects.findIndex((r) => inRect(r, x, y, pad / 2));
@@ -513,8 +514,11 @@ export class TradingLayer {
     if (rect && button) button.onClick(toClient(rect));
   }
 
+  /** The × on a label: cancels an order or alert, closes a position. */
   cancel(id: string): void {
-    this.orders.get(id)?.onCancel?.();
+    const order = this.orders.get(id);
+    if (order) order.onCancel?.();
+    else this.positions.get(id)?.onClose?.();
   }
 
   // ── Rendering ─────────────────────────────────────────────────────
@@ -706,7 +710,9 @@ export class TradingLayer {
           fg: '#FFFFFF',
         });
       }
-      lines.push({ y, color: palette.text, segments, fixed: true, id: posId, ...(pos.pulls?.length ? { pulls: pos.pulls } : {}) });
+      const closable = !!pos.onClose && opts.buttons;
+      if (closable) segments.push({ text: '×', bg: palette.text, fg: palette.background, padding: 7 });
+      lines.push({ y, color: palette.text, segments, fixed: true, id: posId, cancellable: closable, ...(pos.pulls?.length ? { pulls: pos.pulls } : {}) });
     }
 
     for (const [id, order] of this.orders) {
@@ -903,7 +909,7 @@ export class TradingLayer {
           }),
         );
       }
-      if (line.id && this.orders.has(line.id)) {
+      if (line.id && (this.orders.has(line.id) || line.cancellable)) {
         this.labelRects.set(line.id, {
           label: { x, y: ly - LABEL_HEIGHT / 2, w: width, h: LABEL_HEIGHT },
           cancel: cancellable ? rects[rects.length - 1]! : null,
