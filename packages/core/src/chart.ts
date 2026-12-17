@@ -457,7 +457,8 @@ export class Chart {
   /** sessionClock()'s clock for these bars (null: they don't keep to the session). */
   private clocks: { key: string; clock: TradingClock | null } = { key: '', clock: null };
   private readonly mainScale = new PriceScale({ top: 0.08, bottom: 0.08 });
-  private readonly volumeScale = new PriceScale({ top: 0.2, bottom: 0 });
+  // 거래량 never goes under 0: dragged or stretched, its bars stop at the pane's bottom.
+  private readonly volumeScale = Object.assign(new PriceScale({ top: 0.2, bottom: 0 }), { floor: 0 });
   /** The visible bars' volume averages, worked out with the frame's scales (autoScale). */
   private volumeMaFrame: NonNullable<Frame['volumeMa']> = [];
   private readonly indicators: IndicatorManager;

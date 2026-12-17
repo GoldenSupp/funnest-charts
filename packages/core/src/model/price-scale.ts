@@ -23,6 +23,11 @@ export class PriceScale {
   /** Pixels reserved at the top for overlays (e.g. a legend); margins apply below it. */
   insetTop = 0;
   autoScale = true;
+  /**
+   * The lowest value the pane ever needs (거래량: 0). Dragged or stretched, its bottom stops there:
+   * there is nothing under it to show (TradingView's volume does the same). null: no floor.
+   */
+  floor: number | null = null;
   private lo = 0;
   private hi = 1;
 
@@ -113,8 +118,20 @@ export class PriceScale {
     const hi = this.toAxis(this.hi);
     const center = (lo + hi) / 2;
     const half = ((hi - lo) / 2) * factor;
-    this.setAxisRange(center - half, center + half);
+    const floor = this.floorAxis();
+    // Standing on the floor, or reaching under it: stretched or squeezed from its bottom instead,
+    // so the floor stays where it is.
+    if (floor !== null && (center - half < floor || Math.abs(lo - floor) <= (hi - lo) * 1e-9)) {
+      const bottom = Math.min(lo, floor);
+      this.setAxisRange(bottom, bottom + half * 2);
+    } else this.setAxisRange(center - half, center + half);
     this.autoScale = false;
+  }
+
+  /** The floor on the axis (a log axis: only a positive one), or null. */
+  private floorAxis(): number | null {
+    if (this.floor === null || (this.mode === 'log' && !(this.floor > 0))) return null;
+    return this.toAxis(this.floor);
   }
 
   /** Moves the content by `dy` pixels (positive = content moves down). Disables auto-scale. */
@@ -122,7 +139,10 @@ export class PriceScale {
     const lo = this.toAxis(this.lo);
     const hi = this.toAxis(this.hi);
     // Upside down, moving the content down shows higher prices, not lower.
-    const delta = ((this.inverted ? -dy : dy) / this.innerHeight) * (hi - lo);
+    let delta = ((this.inverted ? -dy : dy) / this.innerHeight) * (hi - lo);
+    // Not under the floor (and, already under it, no further down).
+    const floor = this.floorAxis();
+    if (floor !== null && lo + delta < floor) delta = Math.max(delta, Math.min(0, floor - lo));
     this.setAxisRange(lo + delta, hi + delta);
     this.autoScale = false;
   }
