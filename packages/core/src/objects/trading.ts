@@ -178,6 +178,22 @@ export interface TradingLabelOptions {
    */
   marker: 'letter' | 'arrow' | 'triangle';
   markerSize: 'small' | 'normal' | 'large';
+  /**
+   * Positions: the order of the pull tabs (TP · SL), the buttons (반전…) and the label itself, left
+   * to right; the × always comes last. An order's pull tabs take the same side of its label.
+   */
+  order: readonly LabelPart[];
+}
+
+/** The parts of a position's label that can be put in another order (TradingLabelOptions.order). */
+export type LabelPart = 'pulls' | 'actions' | 'label';
+const LABEL_PARTS: readonly LabelPart[] = ['pulls', 'actions', 'label'];
+
+/** `order` made whole: each part once, the missing ones where the default has them. */
+export function labelOrder(order: readonly string[] | undefined): LabelPart[] {
+  const known = (order ?? []).filter((p, i, all): p is LabelPart => (LABEL_PARTS as readonly string[]).includes(p) && all.indexOf(p) === i);
+  for (const part of LABEL_PARTS) if (!known.includes(part)) known.splice(Math.min(LABEL_PARTS.indexOf(part), known.length), 0, part);
+  return known;
 }
 
 export const DEFAULT_TRADING_LABEL_OPTIONS: TradingLabelOptions = {
@@ -194,6 +210,7 @@ export const DEFAULT_TRADING_LABEL_OPTIONS: TradingLabelOptions = {
   compact: false,
   marker: 'letter',
   markerSize: 'normal',
+  order: LABEL_PARTS,
 };
 
 /** Fills on the same bar and side, shown as one marker. */
@@ -687,7 +704,10 @@ export class TradingLayer {
       joins?: number[];
       /** The label's middle across the plot, when it doesn't follow the alignment. */
       centerX?: number;
+      /** The pull tabs go before this index of `segments` (its length: after them all). */
+      tabAt?: number;
     }
+    const partOrder = labelOrder(opts.order);
     const sizeText = (quantity: number, price: number, precision: number | undefined) =>
       opts.size === 'value' ? formatPrice(quantity * price, precision ?? 2) : String(quantity);
     const lines: Line[] = [];
@@ -703,24 +723,28 @@ export class TradingLayer {
       ]
         .filter(Boolean)
         .join(opts.compact ? ' ' : ' · ');
-      const segments: PillSegment[] = main ? [{ text: main, bg: palette.text, fg: palette.background }] : [];
-      if (last && opts.pnl) {
-        const { text, pnl } = positionPnlText(pos, last.close, c.formatPrice, opts.pnlFormat);
-        segments.push({
-          text,
-          bg: pnl >= 0 ? palette.up : palette.down,
-          fg: '#FFFFFF',
-        });
-      }
+      // The pull tabs (TP · SL), the buttons (반전…) and the label in the options' order; the × always last.
+      const segments: PillSegment[] = [];
       const actions: number[] = [];
       const joins: number[] = [];
-      if (opts.buttons) {
-        for (const a of pos.actions ?? []) {
-          if (a.attach && actions.length) joins.push(segments.length);
-          actions.push(segments.length);
-          const tone = a.tone ? (a.tone === 'up' ? palette.up : palette.down) : palette.text;
-          const fg = a.tone ? '#FFFFFF' : palette.background;
-          segments.push({ text: a.text, bg: tone, fg, padding: a.text ? 10 : 5, ...(a.chevron ? { chevron: true } : {}) });
+      let tabAt = 0;
+      for (const part of partOrder) {
+        if (part === 'pulls') tabAt = segments.length;
+        else if (part === 'actions') {
+          if (!opts.buttons) continue;
+          for (const a of pos.actions ?? []) {
+            if (a.attach && actions.length) joins.push(segments.length);
+            actions.push(segments.length);
+            const tone = a.tone ? (a.tone === 'up' ? palette.up : palette.down) : palette.text;
+            const fg = a.tone ? '#FFFFFF' : palette.background;
+            segments.push({ text: a.text, bg: tone, fg, padding: a.text ? 10 : 5, ...(a.chevron ? { chevron: true } : {}) });
+          }
+        } else {
+          if (main) segments.push({ text: main, bg: palette.text, fg: palette.background });
+          if (last && opts.pnl) {
+            const { text, pnl } = positionPnlText(pos, last.close, c.formatPrice, opts.pnlFormat);
+            segments.push({ text, bg: pnl >= 0 ? palette.up : palette.down, fg: '#FFFFFF' });
+          }
         }
       }
       const closable = !!pos.onClose && opts.buttons;
@@ -732,7 +756,7 @@ export class TradingLayer {
         fixed: true,
         id: posId,
         cancellable: closable,
-        ...(pos.pulls?.length ? { pulls: pos.pulls } : {}),
+        ...(pos.pulls?.length ? { pulls: pos.pulls, tabAt } : {}),
         ...(actions.length ? { actions } : {}),
         ...(joins.length ? { joins } : {}),
       });
@@ -787,6 +811,8 @@ export class TradingLayer {
         );
         segments.push({ text, bg: pnl >= 0 ? palette.up : palette.down, fg: '#FFFFFF' });
       }
+      // An order's pull tabs sit on the same side of its label as a position's.
+      const tabAt = partOrder.indexOf('pulls') < partOrder.indexOf('label') ? 0 : segments.length;
       const actions: number[] = [];
       const joins: number[] = [];
       for (const a of order.actions ?? []) {
@@ -810,7 +836,7 @@ export class TradingLayer {
         fixed: this.drag?.id === id,
         id,
         cancellable,
-        ...(order.pulls?.length ? { pulls: order.pulls } : {}),
+        ...(order.pulls?.length ? { pulls: order.pulls, tabAt } : {}),
         ...(actions.length ? { actions } : {}),
         ...(joins.length ? { joins } : {}),
         ...(centerX !== undefined ? { centerX } : {}),
@@ -836,9 +862,39 @@ export class TradingLayer {
       // Buttons are pills of their own: a gap before each, and before what follows one.
       const acts = new Set(line.actions ?? []);
       const joined = new Set(line.joins ?? []);
-      const gapBefore = (i: number) => i > 0 && !joined.has(i) && (acts.has(i) || acts.has(i - 1));
-      const gaps = segments.reduce((n, _, i) => n + (gapBefore(i) ? 1 : 0), 0);
-      const width = p.pillWidth(segments) + gaps * ACTION_GAP;
+      // Pull tabs (TP · SL) go in among the segments, at `tabAt`, a run of their own.
+      const tabSegs = line.pulls && line.id ? line.pulls.map((tab): PillSegment => ({ text: tab.text, bg: tab.tone === 'up' ? palette.up : palette.down, fg: '#FFFFFF', padding: 6 })) : [];
+      const tabAt = tabSegs.length ? Math.min(line.tabAt ?? 0, segments.length) : -1;
+      const gapBefore = (i: number) => i > 0 && (i === tabAt || (!joined.has(i) && (acts.has(i) || acts.has(i - 1))));
+      // Laid out from 0, then moved to where the whole label goes.
+      const rects: Rect[] = [];
+      const runs: { start: number; x: number }[] = [];
+      const tabs: { seg: PillSegment; rect: Rect }[] = [];
+      let cx = 0;
+      const placeTabs = () => {
+        tabSegs.forEach((seg, j) => {
+          if (j > 0) cx += TAB_GAP;
+          const w = p.pillWidth([seg]);
+          tabs.push({ seg, rect: { x: cx, y: ly - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT } });
+          cx += w;
+        });
+      };
+      segments.forEach((seg, i) => {
+        if (i === tabAt) {
+          if (i > 0) cx += TAB_GAP;
+          placeTabs();
+          cx += TAB_GAP;
+        } else if (gapBefore(i)) cx += ACTION_GAP;
+        if (i === 0 || gapBefore(i)) runs.push({ start: i, x: cx });
+        const w = p.pillWidth([seg]);
+        rects.push({ x: cx, y: ly - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT });
+        cx += w;
+      });
+      if (tabAt === segments.length) {
+        cx += TAB_GAP;
+        placeTabs();
+      }
+      const width = cx;
       const placeAt = (w: number, center: number) => Math.max(LABEL_X, Math.min(c.plotWidth - w - LABEL_RIGHT, center - w / 2));
       const x =
         line.centerX !== undefined
@@ -855,29 +911,10 @@ export class TradingLayer {
       // Without full width the line runs from the label (its stem, when moved) to the axis.
       const from = opts.fullWidth ? 0 : Math.min(moved ? stemX : x + width, c.plotWidth);
       p.hLine(y, from, c.plotWidth, color, dash);
-      const rects: Rect[] = [];
-      const runs: { start: number; x: number }[] = [];
-      let cx = x;
-      segments.forEach((seg, i) => {
-        if (gapBefore(i)) cx += ACTION_GAP;
-        if (i === 0 || gapBefore(i)) runs.push({ start: i, x: cx });
-        const w = p.pillWidth([seg]);
-        rects.push({ x: cx, y: ly - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT });
-        cx += w;
-      });
-      // Pull tabs: before the label (after it when the label is at the left edge).
-      const tabs: { seg: PillSegment; rect: Rect }[] = [];
-      if (line.pulls && line.id) {
-        const segs = line.pulls.map((tab): PillSegment => ({ text: tab.text, bg: tab.tone === 'up' ? palette.up : palette.down, fg: '#FFFFFF', padding: 6 }));
-        const widths = segs.map((seg) => p.pillWidth([seg]));
-        const total = widths.reduce((a, b) => a + b, 0) + TAB_GAP * (segs.length - 1);
-        let tx = opts.align === 'left' && line.centerX === undefined ? x + width + TAB_GAP : x - total - TAB_GAP;
-        segs.forEach((seg, i) => {
-          tabs.push({ seg, rect: { x: tx, y: ly - LABEL_HEIGHT / 2, w: widths[i]!, h: LABEL_HEIGHT } });
-          tx += widths[i]! + TAB_GAP;
-        });
-        this.pullRects.set(line.id, tabs.map((tab) => tab.rect));
-      }
+      for (const r of rects) r.x += x;
+      for (const run of runs) run.x += x;
+      for (const tab of tabs) tab.rect.x += x;
+      if (tabs.length && line.id) this.pullRects.set(line.id, tabs.map((tab) => tab.rect));
       const pulling = this.pull && line.id === this.pull.id ? this.pull : null;
       const pullTab = pulling ? line.pulls?.[pulling.index] : undefined;
       if (pulling && pullTab) {

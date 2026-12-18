@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DrawingManager, drawingRegistry, type DrawingDefinition } from './drawings.js';
-import { stackLabels, TradingLayer } from './trading.js';
+import { labelOrder, stackLabels, TradingLayer } from './trading.js';
 import type { PaneCoords } from './types.js';
 
 /** 1 bar = 10px = 1000ms, price = 1000 - y. */
@@ -597,15 +597,52 @@ describe('TradingLayer labels over lines', () => {
     expect(closed).toBe(1);
   });
 
-  it("a position's buttons sit after its text, before the ×; a press runs that one", () => {
+  it("a position's TP · SL tabs and buttons come before its label, the × last; the order is a setting", () => {
+    type R = { x: number; y: number; w: number; h: number };
+    const layer = new TradingLayer(() => {});
+    const pos = layer.addPosition({
+      price: 100,
+      quantity: 2,
+      side: 'long',
+      onClose: () => {},
+      actions: [{ text: '반전', onClick: () => {} }],
+      pulls: [
+        { text: 'TP', tone: 'up', onPull: () => {} },
+        { text: 'SL', tone: 'down', onPull: () => {} },
+      ],
+    });
+    const where = () => {
+      draw(layer);
+      const inner = layer as unknown as { pullRects: Map<string, R[]>; actionRects: Map<string, R[]>; labelRects: Map<string, { label: R; cancel: R }> };
+      const [tp, sl] = inner.pullRects.get(pos.id)!;
+      const flip = inner.actionRects.get(pos.id)![0]!;
+      const { label, cancel } = inner.labelRects.get(pos.id)!;
+      return { tp: tp!.x, sl: sl!.x, flip: flip.x, x: cancel.x, start: label.x, end: label.x + label.w, xEnd: cancel.x + cancel.w };
+    };
+    const a = where();
+    expect(a.tp).toBe(a.start);
+    expect(a.tp < a.sl && a.sl < a.flip && a.flip < a.x).toBe(true);
+    expect(a.xEnd).toBe(a.end);
+    layer.setLabelOptions({ order: ['label', 'actions', 'pulls'] });
+    const b = where();
+    expect(b.flip > b.start && b.tp > b.flip && b.sl > b.tp && b.x > b.sl).toBe(true);
+    expect(b.xEnd).toBe(b.end);
+  });
+
+  it('labelOrder: each part once, the missing ones put back', () => {
+    expect(labelOrder(undefined)).toEqual(['pulls', 'actions', 'label']);
+    expect(labelOrder(['label', 'pulls'])).toEqual(['label', 'actions', 'pulls']);
+    expect(labelOrder(['actions', 'actions', 'x', 'label', 'pulls'])).toEqual(['actions', 'label', 'pulls']);
+  });
+
+  it("a position's buttons sit before its text, the × after it; a press runs that one", () => {
     const layer = new TradingLayer(() => {});
     let flipped = 0;
     const pos = layer.addPosition({ price: 100, quantity: 2, side: 'long', label: '롱 5배', onClose: () => {}, actions: [{ text: '반전', onClick: () => flipped++ }] });
     const calls = draw(layer);
     layer.renderLabels();
-    expect(calls).toContain('pill 롱 5배 · 2');
     expect(calls).toContain('pill 반전');
-    expect(calls).toContain('pill ×');
+    expect(calls).toContain('pill 롱 5배 · 2 | ×');
     const rects = (layer as unknown as { actionRects: Map<string, { x: number; y: number; w: number; h: number }[]> }).actionRects.get(pos.id)!;
     const r = rects[0]!;
     expect(layer.hitTest((p) => 1000 - p, r.x + r.w / 2, 900, 5)).toEqual({ kind: 'action', id: pos.id, index: 0 });
