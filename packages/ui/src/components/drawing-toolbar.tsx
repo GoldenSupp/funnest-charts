@@ -710,11 +710,33 @@ export function SelectionBar({ ctx }: { ctx: WidgetContext }) {
   // Another drawing picked (or none): nothing open. The bar stays mounted between selections, so the
   // last menu opened (⚙ 도구 설정…) used to open by itself on every drawing selected after it.
   const selectedId = d?.id ?? null;
+  // Opened by a double-click: a quick one comes before this reset of its own first click (effects run
+  // after paint), which then shut what it had just opened.
+  const openedFor = useRef<string | null>(null);
   useEffect(() => {
+    const keep = openedFor.current !== null && openedFor.current === selectedId;
+    openedFor.current = null;
+    if (keep) return;
     setMenu(null);
     setSheet(false);
     setNaming(null);
   }, [selectedId]);
+  // Double-clicked (or double-tapped), TradingView's way in: its settings open, as ⚙ opens them.
+  useEffect(
+    () =>
+      ctx.chart.on('drawingDoubleClick', (picked) => {
+        openedFor.current = picked.id;
+        if (touchDevice()) {
+          setMenu(null);
+          setSheet(true);
+          return;
+        }
+        const def = ctx.chart.drawingDefinitions().find((x) => x.type === picked.type);
+        setSettingsTab(def?.options?.length ? 'options' : 'coords');
+        setMenu('options');
+      }),
+    [ctx.chart],
+  );
   const [templates, setTemplates] = useState<Record<string, DrawingTemplate[]>>(() => readJson(TEMPLATES_KEY, {}));
   const [naming, setNaming] = useState<string | null>(null);
   // An open list (⚙ options, levels, colors…) stays inside the chart: on a phone the bar sits low and

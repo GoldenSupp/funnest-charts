@@ -174,6 +174,11 @@ export interface ChartEvents {
   cursorModeChange: CursorMode;
   selectionChange: Drawing | null;
   /**
+   * A drawing was double-clicked (or double-tapped): the widget opens its settings, as TradingView
+   * does. Not for a text drawing that isn't locked — those two clicks open its text field instead.
+   */
+  drawingDoubleClick: Drawing;
+  /**
    * A text drawing wants its text typed in place: just placed without text, or clicked again
    * once selected (or double-clicked). (x, y) is where to put the field, in px from the chart's
    * top-left. `field`: where the drawing itself wants it (DrawingDefinition.textField), when it
@@ -4028,6 +4033,11 @@ export class Chart {
         else if (pane !== 'main') this.maximizePane(pane);
         else return false;
         return true;
+      },
+      drawingDoubleClick: (id) => {
+        const d = this.drawings.drawings.find((x) => x.id === id);
+        if (!d || this.drawings.textEditable(id)) return;
+        this.emitter.emit('drawingDoubleClick', { ...d, points: d.points.map((p) => ({ ...p })) });
       },
       plotClick: (x, y) => {
         if (!this.emitter.has('barClick')) return;

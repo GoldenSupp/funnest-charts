@@ -56,6 +56,8 @@ export interface InteractionHost {
   clearSelection(): void;
   /** A click (or tap) on the plot that didn't drag: (x, y) in px. */
   plotClick?(x: number, y: number): void;
+  /** A double-click (or double-tap) on a drawing. */
+  drawingDoubleClick?(id: string): void;
   /** Mouse right-click at (x, y). Return true to suppress the browser's own menu. */
   contextMenu(x: number, y: number): boolean;
 }
@@ -139,6 +141,10 @@ export class Interaction {
   private lastTap = { t: 0, x: 0, y: 0 };
   /** Touch: the drawing (not selected) under the press. A tap selects it; a drag pans. */
   private tapDrawing: ObjectHit | null = null;
+  /** The object pressed (mode 'object'). */
+  private pressed: ObjectHit | null = null;
+  /** The last tap on a drawing, for a double-tap on it (taps on objects don't reach handleTap). */
+  private drawingTap = { t: 0, id: '' };
   private readonly cleanups: Array<() => void> = [];
   /** Shift is held (from the last pointer or key event). */
   private shift = false;
@@ -259,6 +265,7 @@ export class Interaction {
         if (hit && this.touch && hit.kind === 'drawing' && !this.host.drawingSelected(hit)) this.tapDrawing = hit;
         else if (hit) {
           this.mode = 'object';
+          this.pressed = hit;
           this.host.objectDown(hit, p.x, p.y);
           break;
         }
@@ -344,13 +351,19 @@ export class Interaction {
     }
     this.shift = e.shiftKey;
     if (this.mode === 'draw') this.host.drawRelease(p.x, p.y, this.moved, this.shift);
-    if (this.mode === 'object') this.host.objectUp(this.moved);
+    if (this.mode === 'object') {
+      this.host.objectUp(this.moved);
+      const hit = this.pressed;
+      if (this.touch && !this.moved && hit?.kind === 'drawing') this.tapOnDrawing(hit.id);
+    }
+    this.pressed = null;
     // A tap on a drawing that wasn't selected: select it (as a press-and-release on it would).
     const tapped = this.tapDrawing;
     this.tapDrawing = null;
     if (tapped && this.mode === 'pending' && !this.moved) {
       this.host.objectDown(tapped, this.start.x, this.start.y);
       this.host.objectUp(false);
+      if (tapped.kind === 'drawing') this.tapOnDrawing(tapped.id);
       this.mode = 'idle';
       return;
     }
@@ -427,6 +440,15 @@ export class Interaction {
     const t = this.view().performance.now();
     this.samples.push({ t, x: p.x });
     while (this.samples.length > 2 && t - this.samples[0]!.t > VELOCITY_WINDOW_MS) this.samples.shift();
+  }
+
+  /** A finger's second tap on the same drawing, soon after the first: a double-tap on it. */
+  private tapOnDrawing(id: string): void {
+    const t = this.view().performance.now();
+    if (this.drawingTap.id === id && t - this.drawingTap.t < DOUBLE_TAP_MS) {
+      this.drawingTap = { t: 0, id: '' };
+      this.host.drawingDoubleClick?.(id);
+    } else this.drawingTap = { t, id };
   }
 
   private handleTap(p: Point): void {
@@ -579,8 +601,13 @@ export class Interaction {
   private onDoubleClick(e: MouseEvent): void {
     if (this.touch) return; // touch double-taps are handled in handleTap
     const p = this.local(e);
-    // On a drawing the two clicks already selected it (and, for text, opened its field).
-    if (this.host.hitObject(p.x, p.y, false)) return;
+    // On a drawing the two clicks already selected it (and, for text, opened its field): the app
+    // may open its settings. On another object (an order's line…), nothing more.
+    const hit = this.host.hitObject(p.x, p.y, false);
+    if (hit) {
+      if (hit.kind === 'drawing') this.host.drawingDoubleClick?.(hit.id);
+      return;
+    }
     const region = this.host.hitTest(p.x, p.y);
     if (region.area === 'priceAxis' && region.pane) this.host.resetPriceScale(region.pane);
     else if (region.area === 'paneBorder') this.host.resetPaneSizes();
