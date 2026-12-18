@@ -301,6 +301,12 @@ export interface DrawingDefinition {
   levels?: DrawingLevelSpec;
   /** Settings the user can change (the widget's 설정 menu); read them with `rc.option(key)` / `drawingOption`. */
   options?: DrawingOption[];
+  /**
+   * Also drawn on every other pane (a vertical line through the volume and the indicators under the
+   * candles): there `render` gets that pane's coordinates — only x (time) means anything — and no
+   * axis badges; handles and clicks stay on its own pane. Default: its own pane only.
+   */
+  acrossPanes?(drawing: Drawing): boolean;
   /** Distance in px from (x, y) to the shape, for hit testing (`drawing`: the one tested, for its style). */
   distance(geometry: DrawingGeometry, x: number, y: number, drawing?: Drawing): number;
   render(drawing: Drawing, rc: DrawingRenderContext): void;
@@ -1087,14 +1093,37 @@ export class DrawingManager {
 
   // ── Rendering ─────────────────────────────────────────────────────
 
+  /** On this chart, but on another pane than `pane`. */
+  private awayOn(d: Drawing, pane: string): boolean {
+    const home = d === this.draft?.drawing ? this.draftPane : this.paneOf(d);
+    return home !== null && home !== pane;
+  }
+
+  /** Some drawing shown goes across every pane (a vertical line): each pane draws its part. */
+  get acrossAny(): boolean {
+    if (this.hiddenAll) return false;
+    const list = this.draft ? [...this.drawings, this.draft.drawing] : this.drawings;
+    return list.some((d) => !d.style?.hidden && !!this.registry.get(d.type)?.acrossPanes?.(d));
+  }
+
   /** Draws the drawings on `pane` (rc.coords is that pane's, pixels from its top). */
   render(rc: ObjectRenderContext, badges: AxisBadge[], bars: readonly Bar[] = [], barIndexAt: (time: number) => number = () => -1, timeBadges: TimeAxisBadge[] = [], pane = 'main'): void {
     const shown = this.hiddenAll ? [] : this.drawings.filter((d) => !d.style?.hidden && shownOnInterval(d.style?.intervals, this.resolution) && this.paneOf(d) === pane);
-    const all = this.draft && this.draftPane === pane ? [...shown, this.draft.drawing] : shown;
+    const own = this.draft && this.draftPane === pane ? [...shown, this.draft.drawing] : shown;
+    // From other panes, the ones drawn across them all (a vertical line): no badges, handles or notes here.
+    const visiting = new Set(
+      this.hiddenAll
+        ? []
+        : [...this.drawings, ...(this.draft && this.draftPane !== pane ? [this.draft.drawing] : [])].filter(
+            (d) => !d.style?.hidden && shownOnInterval(d.style?.intervals, this.resolution) && this.awayOn(d, pane) && !!this.registry.get(d.type)?.acrossPanes?.(d),
+          ),
+    );
+    const all = [...visiting, ...own];
     const c = rc.coords;
     for (const d of all) {
       const def = this.registry.get(d.type);
       if (!def) continue;
+      const guest = visiting.has(d);
       const color = d.color ?? rc.palette.accent;
       const style = d.style ?? {};
       rc.painter.ctx.save();
@@ -1112,12 +1141,13 @@ export class DrawingManager {
           option: <T extends DrawingOptionValue>(key: string) => drawingOption<T>(def, d, key),
           bars,
           barIndexAt,
-          badge: (y, text, bg, fg = '#FFFFFF') => badges.push({ y, text, bg, fg }),
-          timeBadge: (x, time, bg, fg = '#FFFFFF') => timeBadges.push({ x, time, bg, fg }),
+          badge: (y, text, bg, fg = '#FFFFFF') => void (guest || badges.push({ y, text, bg, fg })),
+          timeBadge: (x, time, bg, fg = '#FFFFFF') => void (guest || timeBadges.push({ x, time, bg, fg })),
         });
       } finally {
         rc.painter.ctx.restore();
       }
+      if (guest) continue;
       if (!def.text && style.text) {
         rc.painter.ctx.save();
         try {

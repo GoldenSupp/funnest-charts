@@ -3019,9 +3019,11 @@ export class Chart {
     }
     const draft = this.drawings.draftPane;
     if (draft && draft !== 'main') ids.add(draft);
+    // A vertical line (and the like) runs through all of them.
+    const every = this.drawings.acrossAny;
     const out: { pane: PaneFrame; coords: PaneCoords }[] = [];
     for (const pane of f.panes) {
-      if (pane.kind === 'main' || !ids.has(pane.id)) continue;
+      if (pane.kind === 'main' || (!every && !ids.has(pane.id))) continue;
       const coords = this.coordsOf(pane.id);
       if (coords) out.push({ pane, coords });
     }

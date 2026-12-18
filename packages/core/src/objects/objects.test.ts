@@ -597,6 +597,22 @@ describe('TradingLayer labels over lines', () => {
     expect(closed).toBe(1);
   });
 
+  it("a position's buttons sit after its text, before the ×; a press runs that one", () => {
+    const layer = new TradingLayer(() => {});
+    let flipped = 0;
+    const pos = layer.addPosition({ price: 100, quantity: 2, side: 'long', label: '롱 5배', onClose: () => {}, actions: [{ text: '반전', onClick: () => flipped++ }] });
+    const calls = draw(layer);
+    layer.renderLabels();
+    expect(calls).toContain('pill 롱 5배 · 2');
+    expect(calls).toContain('pill 반전');
+    expect(calls).toContain('pill ×');
+    const rects = (layer as unknown as { actionRects: Map<string, { x: number; y: number; w: number; h: number }[]> }).actionRects.get(pos.id)!;
+    const r = rects[0]!;
+    expect(layer.hitTest((p) => 1000 - p, r.x + r.w / 2, 900, 5)).toEqual({ kind: 'action', id: pos.id, index: 0 });
+    layer.action(pos.id, 0, (x) => x);
+    expect(flipped).toBe(1);
+  });
+
   it("right-aligned: the label (its × last) ends clear of the price axis's + (22 px, 4 px in)", () => {
     const layer = new TradingLayer(() => {});
     layer.setLabelOptions({ align: 'right' });

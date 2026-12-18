@@ -55,6 +55,8 @@ export interface PositionLineOptions {
   pnlPrecision?: number;
   /** An × at the end of the label that closes the position (the app asks or closes it at market). */
   onClose?: () => void;
+  /** Buttons on the label, after the P&L and before the × (a 반전 that flips the position…). */
+  actions?: LabelAction[];
 }
 
 /**
@@ -510,7 +512,7 @@ export class TradingLayer {
   /** A label button clicked: `toClient` turns its rect into page coordinates. */
   action(id: string, index: number, toClient: (r: Rect) => Rect): void {
     const rect = this.buttonRects.get(id)?.[index];
-    const button = this.orders.get(id)?.actions?.[index];
+    const button = (this.orders.get(id) ?? this.positions.get(id))?.actions?.[index];
     if (rect && button) button.onClick(toClient(rect));
   }
 
@@ -710,9 +712,30 @@ export class TradingLayer {
           fg: '#FFFFFF',
         });
       }
+      const actions: number[] = [];
+      const joins: number[] = [];
+      if (opts.buttons) {
+        for (const a of pos.actions ?? []) {
+          if (a.attach && actions.length) joins.push(segments.length);
+          actions.push(segments.length);
+          const tone = a.tone ? (a.tone === 'up' ? palette.up : palette.down) : palette.text;
+          const fg = a.tone ? '#FFFFFF' : palette.background;
+          segments.push({ text: a.text, bg: tone, fg, padding: a.text ? 10 : 5, ...(a.chevron ? { chevron: true } : {}) });
+        }
+      }
       const closable = !!pos.onClose && opts.buttons;
       if (closable) segments.push({ text: '×', bg: palette.text, fg: palette.background, padding: 7 });
-      lines.push({ y, color: palette.text, segments, fixed: true, id: posId, cancellable: closable, ...(pos.pulls?.length ? { pulls: pos.pulls } : {}) });
+      lines.push({
+        y,
+        color: palette.text,
+        segments,
+        fixed: true,
+        id: posId,
+        cancellable: closable,
+        ...(pos.pulls?.length ? { pulls: pos.pulls } : {}),
+        ...(actions.length ? { actions } : {}),
+        ...(joins.length ? { joins } : {}),
+      });
     }
 
     for (const [id, order] of this.orders) {

@@ -67,6 +67,8 @@ const feed: Datafeed = {
 | 초당 수백~수천 건의 메시지 | `onBar`를 아무리 자주 불러도 화면은 프레임당 한 번만 그린다. 직접 쓰로틀링할 필요 없음 | Chart |
 | 연결 끊김 | 지수 백오프와 지터로 무한 재연결, 네트워크(`online`)가 복구되면 즉시 재시도 | `ReconnectingWebSocket` |
 | 연결은 살아 있는데 데이터가 멈춤 | `idleTimeout`: 일정 시간 메시지가 없으면 강제로 재연결. 서버 응답을 기다리지 않고 바로 끊고 다시 붙음 | `ReconnectingWebSocket` |
+| 잠자기·백그라운드·네트워크 전환 뒤 연결이 조용히 죽음 (close도 error도 안 옴) | `ping`: 한 번 답한 연결이 핑에 `pongTimeout` 안에 아무 메시지도 안 보내면 죽은 것으로 보고 재연결. 화면에 돌아오거나 네트워크가 바뀌면 바로 물어보고(`probe`가 있으면 그것 먼저, 없으면 핑), 답이 없을 때만 다시 붙음. 조용한 시장을 죽은 연결로 착각하지 않음. 숨은 탭에서는 판단하지 않음 | `ReconnectingWebSocket` |
+| 빠른 재접속을 거절하는 거래소 (업비트: 브라우저 연결 10초에 1번) | `minConnectInterval`: 같은 호스트로의 연결 시도 간격을 탭·새로고침까지 합쳐(localStorage) 지킴. 거절당하며 재시도하지 않고 기다렸다 붙음 | `ReconnectingWebSocket` |
 | 끊긴 동안 빠진 봉 | `onResetCache()`를 부르면 차트가 최근 구간을 다시 받아 병합(merge)한다. 사용자가 보던 화면 위치는 유지됨 | Chart |
 | 늦게 도착한 메시지 (이미 끝난 봉의 갱신) | 같은 시각의 봉이 있으면 그 봉을 고친다. 없는 과거 시각이면 무시 | Chart (`BarStore.upsert`) |
 | 이미 끝난 봉에 속하는 틱 | `TickAggregator`가 무시한다(`null` 반환). 정확한 값은 재연결 후 보정으로 맞춰짐 | `TickAggregator` |
