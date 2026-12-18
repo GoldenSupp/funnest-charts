@@ -153,7 +153,12 @@ export class Painter {
         ctx.stroke();
       }
       ctx.fillStyle = seg.fg;
-      ctx.fillText(seg.text, cx + (seg.padding ?? 8), y);
+      let tx = cx + (seg.padding ?? 8);
+      if (seg.icon) {
+        drawIcon(ctx, seg.icon, tx, y, seg.fg);
+        tx += ICON_W + (seg.text ? ICON_GAP : 0);
+      }
+      if (seg.text) ctx.fillText(seg.text, tx, y);
       if (seg.chevron) {
         // A small drawn ⌄ after the text: "opens a choice" (a ▾ glyph sits differently in every font).
         const mx = cx + w - (seg.padding ?? 8) - CHEVRON_W / 2;
@@ -190,11 +195,44 @@ export interface PillSegment {
   border?: string;
   /** A drawn ⌄ after the text: the segment opens a choice. */
   chevron?: boolean;
+  /** A drawn icon before the text (alone, with no text): 'swap' — ⇄, two arrows each way (반전). */
+  icon?: PillIcon;
+}
+
+export type PillIcon = 'swap';
+
+/** An icon's width, and its gap before the text. */
+const ICON_W = 12;
+const ICON_GAP = 4;
+
+/** Drawn rather than a glyph: ⇄ sits and sizes differently in every font. `x`: its left edge, `y`: its middle. */
+function drawIcon(ctx: CanvasRenderingContext2D, icon: PillIcon, x: number, y: number, color: string): void {
+  if (icon !== 'swap') return;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  // → above, ← below.
+  ctx.moveTo(x + 0.5, y - 2.5);
+  ctx.lineTo(x + ICON_W - 0.5, y - 2.5);
+  ctx.moveTo(x + ICON_W - 3.5, y - 5.5);
+  ctx.lineTo(x + ICON_W - 0.5, y - 2.5);
+  ctx.lineTo(x + ICON_W - 3.5, y + 0.5);
+  ctx.moveTo(x + ICON_W - 0.5, y + 2.5);
+  ctx.lineTo(x + 0.5, y + 2.5);
+  ctx.moveTo(x + 3.5, y - 0.5);
+  ctx.lineTo(x + 0.5, y + 2.5);
+  ctx.lineTo(x + 3.5, y + 5.5);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** Room a chevron takes after the text (its gap included). */
 const CHEVRON_W = 13;
-const segWidth = (seg: PillSegment, textWidth: number) => Math.ceil(textWidth) + (seg.padding ?? 8) * 2 + (seg.chevron ? CHEVRON_W : 0);
+const segWidth = (seg: PillSegment, textWidth: number) =>
+  Math.ceil(textWidth) + (seg.padding ?? 8) * 2 + (seg.chevron ? CHEVRON_W : 0) + (seg.icon ? ICON_W + (seg.text ? ICON_GAP : 0) : 0);
 
 export const inRect = (r: Rect, x: number, y: number, pad = 0) =>
   x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;

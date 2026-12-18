@@ -1,5 +1,5 @@
 import type { Bar } from '../types.js';
-import { inRect, type PillSegment, type Rect } from '../render/painter.js';
+import { inRect, type PillIcon, type PillSegment, type Rect } from '../render/painter.js';
 import { formatPrice } from '../price.js';
 import { withAlpha } from '../render/indicator-draw.js';
 import { newId, type AxisBadge, type ObjectHit, type ObjectRenderContext } from './types.js';
@@ -35,6 +35,8 @@ export interface LabelAction {
   attach?: boolean;
   /** A drawn ⌄ after the text (alone, with no text: a narrow "more" part). */
   chevron?: boolean;
+  /** A drawn icon before the text; with `text: ''` the icon alone ('swap' ⇄: a 반전). */
+  icon?: PillIcon;
   /** `rect`: where the button is on the page (client coordinates; a split button's whole), to open something there. */
   onClick(rect: { x: number; y: number; w: number; h: number }): void;
 }
@@ -187,7 +189,7 @@ export interface TradingLabelOptions {
 
 /** The parts of a position's label that can be put in another order (TradingLabelOptions.order). */
 export type LabelPart = 'pulls' | 'actions' | 'label';
-const LABEL_PARTS: readonly LabelPart[] = ['pulls', 'actions', 'label'];
+const LABEL_PARTS: readonly LabelPart[] = ['actions', 'pulls', 'label'];
 
 /** `order` made whole: each part once, the missing ones where the default has them. */
 export function labelOrder(order: readonly string[] | undefined): LabelPart[] {
@@ -737,7 +739,7 @@ export class TradingLayer {
             actions.push(segments.length);
             const tone = a.tone ? (a.tone === 'up' ? palette.up : palette.down) : palette.text;
             const fg = a.tone ? '#FFFFFF' : palette.background;
-            segments.push({ text: a.text, bg: tone, fg, padding: a.text ? 10 : 5, ...(a.chevron ? { chevron: true } : {}) });
+            segments.push({ text: a.text, bg: tone, fg, padding: a.text ? 10 : a.icon ? 7 : 5, ...(a.chevron ? { chevron: true } : {}), ...(a.icon ? { icon: a.icon } : {}) });
           }
         } else {
           if (main) segments.push({ text: main, bg: palette.text, fg: palette.background });
@@ -822,7 +824,7 @@ export class TradingLayer {
         segments.push(
           a.look === 'field'
             ? { text: a.text, bg: mixColor(palette.background, palette.text, 0.14), fg: palette.text, border: mixColor(palette.background, palette.text, 0.3), padding: 9, chevron: true }
-            : { text: a.text, bg: tone, fg: '#FFFFFF', padding: a.text ? 12 : 5, ...(a.chevron ? { chevron: true } : {}) },
+            : { text: a.text, bg: tone, fg: '#FFFFFF', padding: a.text ? 12 : a.icon ? 7 : 5, ...(a.chevron ? { chevron: true } : {}), ...(a.icon ? { icon: a.icon } : {}) },
         );
       }
       if (cancellable) segments.push({ text: '×', bg: color, fg: '#FFFFFF', padding: 7 });

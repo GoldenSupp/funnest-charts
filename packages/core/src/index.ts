@@ -51,7 +51,7 @@ export type {
 } from './objects/drawings.js';
 export { BUILTIN_DRAWINGS, distToSegment, drawingLevels, drawingOption, FIB_LEVELS } from './objects/drawings.js';
 export type { ChartOverlay, ObjectRenderContext, PaneCoords } from './objects/types.js';
-export type { Painter } from './render/painter.js';
+export type { Painter, PillIcon } from './render/painter.js';
 export type { Palette } from './render/renderer.js';
 export { magnetPrice, snapToOhlc, WEAK_MAGNET_PX, type MagnetMode } from './objects/magnet.js';
 export { DEFAULT_TRADING_LABEL_OPTIONS, labelOrder } from './objects/trading.js';

@@ -620,8 +620,8 @@ describe('TradingLayer labels over lines', () => {
       return { tp: tp!.x, sl: sl!.x, flip: flip.x, x: cancel.x, start: label.x, end: label.x + label.w, xEnd: cancel.x + cancel.w };
     };
     const a = where();
-    expect(a.tp).toBe(a.start);
-    expect(a.tp < a.sl && a.sl < a.flip && a.flip < a.x).toBe(true);
+    expect(a.flip).toBe(a.start);
+    expect(a.flip < a.tp && a.tp < a.sl && a.sl < a.x).toBe(true);
     expect(a.xEnd).toBe(a.end);
     layer.setLabelOptions({ order: ['label', 'actions', 'pulls'] });
     const b = where();
@@ -630,8 +630,8 @@ describe('TradingLayer labels over lines', () => {
   });
 
   it('labelOrder: each part once, the missing ones put back', () => {
-    expect(labelOrder(undefined)).toEqual(['pulls', 'actions', 'label']);
-    expect(labelOrder(['label', 'pulls'])).toEqual(['label', 'actions', 'pulls']);
+    expect(labelOrder(undefined)).toEqual(['actions', 'pulls', 'label']);
+    expect(labelOrder(['label', 'pulls'])).toEqual(['actions', 'label', 'pulls']);
     expect(labelOrder(['actions', 'actions', 'x', 'label', 'pulls'])).toEqual(['actions', 'label', 'pulls']);
   });
 
