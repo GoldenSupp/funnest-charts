@@ -110,6 +110,7 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
  *          axis drag = axis scale, double-click = reset.
  * Touch:   drag = pan with inertia, pinch = zoom, long-press = crosshair (it stays when the finger lifts, until the next touch; magnet to close unless settings.touchCrosshairSnap is off),
  *          double-tap = reset. Vertical swipes are left to the page (`touch-action: pan-y`).
+ *          Placing or dragging a drawing: the crosshair follows the finger while it's down.
  *          A drawing moves only once tapped (selected), as on TradingView: a drag over one that
  *          isn't selected pans the chart.
  */
@@ -256,7 +257,7 @@ export class Interaction {
         if (this.host.toolActive()) {
           this.mode = 'draw';
           this.host.drawAt(p.x, p.y, this.shift);
-          if (!this.touch) this.host.setCrosshair(p.x, p.y, 'mouse');
+          this.drawingCrosshair(p);
           break;
         }
         const hit = this.host.hitObject(p.x, p.y, this.touch);
@@ -267,6 +268,7 @@ export class Interaction {
           this.mode = 'object';
           this.pressed = hit;
           this.host.objectDown(hit, p.x, p.y);
+          if (hit.kind === 'drawing') this.drawingCrosshair(p);
           break;
         }
         this.host.clearSelection();
@@ -282,6 +284,14 @@ export class Interaction {
       default:
         this.mode = 'idle';
     }
+  }
+
+  /**
+   * Placing or dragging a drawing: the crosshair where the point goes — a finger's too, which
+   * showed none (members asked for it on 피보나치 되돌림 · 확장, 2026-12-19).
+   */
+  private drawingCrosshair(p: Point): void {
+    this.host.setCrosshair(p.x, p.y, this.touch ? 'touch' : 'mouse');
   }
 
   private onLongPress(): void {
@@ -308,10 +318,11 @@ export class Interaction {
         return;
       case 'draw':
         this.host.drawPreview(p.x, p.y, this.shift);
-        if (!this.touch) this.host.setCrosshair(p.x, p.y, 'mouse');
+        this.drawingCrosshair(p);
         break;
       case 'object':
         this.host.objectMove(p.x, p.y, this.shift);
+        if (this.pressed?.kind === 'drawing') this.drawingCrosshair(p);
         break;
       case 'pending':
         if (!this.moved) return;
@@ -356,6 +367,8 @@ export class Interaction {
       const hit = this.pressed;
       if (this.touch && !this.moved && hit?.kind === 'drawing') this.tapOnDrawing(hit.id);
     }
+    // A finger placing or dragging a drawing: its crosshair goes with the finger.
+    if (this.touch && (this.mode === 'draw' || (this.mode === 'object' && this.pressed?.kind === 'drawing'))) this.host.clearCrosshair();
     this.pressed = null;
     // A tap on a drawing that wasn't selected: select it (as a press-and-release on it would).
     const tapped = this.tapDrawing;

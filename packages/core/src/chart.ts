@@ -3839,18 +3839,22 @@ export class Chart {
     const slot = this.timeScale.xToIndex(px);
     const index = Math.min(bars.length - 1, Math.max(0, slot));
     const bar = bars[index]!;
-    // Touch: magnet to the close so a finger doesn't hide the value (unless turned off).
-    const snapped = touch && this.settingsValue.touchCrosshairSnap;
+    // A drawing being placed or dragged: the crosshair shows where its point goes (a finger's too).
+    const drag = this.objectDrag?.kind === 'drawing' ? this.objectDrag : null;
+    const drawing = this.drawings.tool !== null || drag !== null;
+    // Touch: magnet to the close so a finger doesn't hide the value (unless turned off) — not for a
+    // drawing's point, which goes where the finger is.
+    const snapped = touch && this.settingsValue.touchCrosshairSnap && !drawing;
     // Past either end of the data (the empty space right of the last bar): the line keeps following
     // the pointer — mouse or finger — slot by slot, and the time axis shows that slot's time; the
     // values stay the nearest bar's. Snapped to the close it stays on the bar it's snapped to.
     const beyond = !snapped && slot !== index;
     const x = this.timeScale.indexToX(beyond ? slot : index);
     const time = beyond ? this.indexToTime(slot) : bar.time;
-    // A drawing tool armed with the magnet on: the crosshair goes where the point will land (the same
-    // OHLC the press takes, paneCoords().pointAt) — it followed the raw pointer, so near a high the
-    // magnet looked off until the drawing was placed (user report, 2026-12-15).
-    const magnetY = !snapped && this.drawings.tool && this.magnet !== 'off' && slot === index && py <= this.mainScale.height ? this.magnetY(bar, py) : null;
+    // A drawing tool armed (or a drawing's point dragged) with the magnet on: the crosshair goes where
+    // the point will land (the same OHLC the press takes, paneCoords().pointAt) — it followed the raw
+    // pointer, so near a high the magnet looked off until the drawing was placed (user report, 2026-12-15).
+    const magnetY = !snapped && (this.drawings.tool || typeof drag?.part === 'number') && this.magnet !== 'off' && slot === index && py <= this.mainScale.height ? this.magnetY(bar, py) : null;
     const y = snapped ? this.mainScale.priceToY(bar.close) : (magnetY ?? py);
     const pane = this.paneAt(frame, y);
     const raw = pane.scale.yToPrice(y - pane.top);
