@@ -35,21 +35,43 @@ const CACHE_LIMIT = 10_000;
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 
+/**
+ * `zone` when Intl knows it, else UTC. Some devices report a zone Intl itself refuses — Chrome
+ * with no zone from the OS says 'Etc/Unknown' — and a DateTimeFormat made with it throws.
+ */
+export function safeTimeZone(zone: string | null | undefined): string {
+  if (!zone) return 'UTC';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return zone;
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** This device's zone (UTC when it has none Intl takes). */
 export function defaultTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  try {
+    return safeTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  } catch {
+    return 'UTC';
+  }
 }
 
 /** Timezone-aware calendar parts with a per-timestamp cache (Intl is slow per call). */
 export class TimeFormatter {
   private readonly dtf: Intl.DateTimeFormat;
   private readonly cache = new Map<number, TimeParts>();
+  /** The zone the times are in: the one asked for, or UTC when Intl doesn't know it (safeTimeZone). */
+  readonly timeZone: string;
 
   constructor(
-    readonly timeZone: string,
+    timeZone: string,
     readonly locale: Locale,
   ) {
+    this.timeZone = safeTimeZone(timeZone);
     this.dtf = new Intl.DateTimeFormat('en-US', {
-      timeZone,
+      timeZone: this.timeZone,
       hourCycle: 'h23',
       weekday: 'short',
       year: 'numeric',

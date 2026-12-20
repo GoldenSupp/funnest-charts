@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import {
   browserLocale,
+  defaultTimeZone,
   type Chart,
   type ChartOptions,
   type ChartType,
@@ -168,7 +169,7 @@ export interface TradingChart {
 
 /** Korean users read every time in KST unless told otherwise. */
 export function defaultDisplayTimezone(locale: Locale, explicit?: string): string {
-  return explicit ?? (locale === 'ko' ? 'Asia/Seoul' : Intl.DateTimeFormat().resolvedOptions().timeZone);
+  return explicit ?? (locale === 'ko' ? 'Asia/Seoul' : defaultTimeZone());
 }
 
 /**

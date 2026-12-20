@@ -5,7 +5,7 @@ export type { ChartContextMenu, ChartEvents, ChartLayout, ChartOptions, ChartPan
 export type { PriceScaleMode } from './model/price-scale.js';
 export type { CrosshairInfo, CursorMode, PaneId } from './render/renderer.js';
 export type { Locale } from './model/time-format.js';
-export { browserLocale } from './model/time-format.js';
+export { browserLocale, defaultTimeZone, safeTimeZone } from './model/time-format.js';
 export type { IndexRange, TimeScaleOptions } from './model/time-scale.js';
 export type {
   Bar,
