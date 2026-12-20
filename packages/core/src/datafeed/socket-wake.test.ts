@@ -244,3 +244,22 @@ describe('minConnectInterval', () => {
     other.close();
   });
 });
+
+describe('pongs', () => {
+  it('two pings out (back on screen while one was waiting): both answers are pongs, never messages', () => {
+    const heard: string[] = [];
+    const s = new ReconnectingWebSocket('wss://x', { onMessage: (d) => heard.push(d), ping });
+    const ws = last();
+    ws.open();
+    ws.hear('pong');
+    vi.advanceTimersByTime(20_000);
+    show('hidden');
+    show('visible');
+    expect(ws.sent.filter((d) => d === 'ping').length).toBe(3);
+    ws.hear('pong');
+    ws.hear('pong');
+    ws.hear('{"data":1}');
+    expect(heard).toEqual(['{"data":1}']);
+    s.close();
+  });
+});

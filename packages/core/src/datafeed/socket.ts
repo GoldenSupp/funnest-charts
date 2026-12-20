@@ -196,9 +196,12 @@ export class ReconnectingWebSocket {
       this.heardAt = Date.now();
       const text = typeof event.data === 'string' ? event.data : decode(event.data as ArrayBuffer);
       const ping = this.options.ping;
-      if (ping && this.pingSentAt !== null && ping.isPong(text)) {
+      // Every pong is consumed, also one more than the pings waiting (two went out — back on screen
+      // while one was waiting — and the first answer was counted): a handler that parses JSON would
+      // throw on 'pong'.
+      if (ping && ping.isPong(text)) {
         this.answers = true;
-        this.options.onLatency?.(Math.round(performance.now() - this.pingSentAt));
+        if (this.pingSentAt !== null) this.options.onLatency?.(Math.round(performance.now() - this.pingSentAt));
         this.pingSentAt = null;
         return;
       }
