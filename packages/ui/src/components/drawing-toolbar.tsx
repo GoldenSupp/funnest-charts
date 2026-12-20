@@ -1410,8 +1410,7 @@ export function SelectionBar({ ctx }: { ctx: WidgetContext }) {
               role="menuitem"
               onClick={() => {
                 setMenu(null);
-                const id = ctx.chart.addDrawing({ type: d.type, points: d.points.map((p) => ({ ...p })), ...(d.color ? { color: d.color } : {}), style: { ...style, locked: false } });
-                ctx.chart.selectDrawing(id);
+                ctx.chart.duplicateDrawing(d.id);
               }}
             >
               <span>{t.duplicate}</span>

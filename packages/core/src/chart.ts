@@ -441,6 +441,13 @@ function readClipboard(): Omit<Drawing, 'id'> | null {
   }
   return clipboard;
 }
+/**
+ * 붙여넣기 · 복제 on the chart the drawing is on: the copy goes this far down and right of the one it
+ * would cover exactly (it went on top, and nothing seemed to happen — member report, 2026-12-20).
+ */
+const COPY_SHIFT_PX = 24;
+const COPY_SHIFT_BARS = 3;
+
 /** The chart last pressed: Ctrl+V pastes there (not in every chart of a split layout). */
 let activeChart: Chart | null = null;
 
@@ -1699,11 +1706,39 @@ export class Chart {
     return !!c && this.drawings.registry.has(c.type as DrawingType);
   }
 
-  /** 붙여넣기: the copied drawing again, where it was (same times and prices), selected. Its id, or null with none. */
+  /**
+   * 붙여넣기: the copied drawing again, where it was (same times and prices) — or, over one just like
+   * it (pasted on the chart it was copied from), a little down and right — selected. Its id, or null with none.
+   */
   pasteDrawing(): string | null {
     const c = readClipboard();
     if (!c || !this.canPasteDrawing()) return null;
-    return this.addDrawing({ ...c, points: c.points.map((p) => ({ ...p })), ...(c.style ? { style: JSON.parse(JSON.stringify(c.style)) as typeof c.style } : {}) });
+    return this.addDrawing(this.besideTwins({ ...c, points: c.points.map((p) => ({ ...p })), ...(c.style ? { style: JSON.parse(JSON.stringify(c.style)) as typeof c.style } : {}) }));
+  }
+
+  /** 복제: a copy of the drawing (unlocked) a little down and right of it, selected. Its id, or null with no such drawing. */
+  duplicateDrawing(id: string): string | null {
+    const d = this.drawings.drawings.find((x) => x.id === id);
+    if (!d) return null;
+    const { id: _id, ...rest } = d;
+    const style = d.style ? ({ ...(JSON.parse(JSON.stringify(d.style)) as typeof d.style), locked: false } as typeof d.style) : undefined;
+    return this.addDrawing(this.besideTwins({ ...rest, points: d.points.map((p) => ({ ...p })), ...(style ? { style } : {}) }));
+  }
+
+  /** `d` moved down and right (COPY_SHIFT_*) while a drawing just like it (type, every point) is there. */
+  private besideTwins(d: Omit<Drawing, 'id'>): Omit<Drawing, 'id'> {
+    const twin = (x: Drawing) => x.type === d.type && x.points.length === d.points.length && x.points.every((p, i) => p.time === d.points[i]!.time && p.price === d.points[i]!.price);
+    if (!this.drawings.drawings.some(twin) || !this.store.length) return d;
+    const c = (d.pane ? this.coordsOf(d.pane) : null) ?? this.paneCoords();
+    // Three bars on (not three intervals: a weekend or a market's night is skipped, as on screen).
+    const later = (time: number) => {
+      const at = Math.round(c.timeToIndex(time));
+      return time + this.indexToTime(at + COPY_SHIFT_BARS) - this.indexToTime(at);
+    };
+    for (let i = 0; i < 50 && this.drawings.drawings.some(twin); i++) {
+      d = { ...d, points: d.points.map((p) => ({ ...p, time: later(p.time), price: c.snapPrice(c.yToPrice(c.priceToY(p.price) + COPY_SHIFT_PX)) })) };
+    }
+    return d;
   }
 
   /** 순서: brings a drawing to the front, one place forward / backward, or to the back. False when it can't go further. */
