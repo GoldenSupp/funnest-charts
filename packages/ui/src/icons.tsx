@@ -251,6 +251,8 @@ export const ToPaneIcon = () => <Tabler name="arrow-bar-to-down" size={14} />;
 
 export const MagnetIcon = () => <Tabler name="magnet" />;
 
+/** 즐겨찾기 in the drawing bar (the bar's size; StarIcon is a list row's). */
+export const FavoritesIcon = () => <Tabler name="star" />;
 export const StarIcon = ({ filled = false }: { filled?: boolean }) => (filled ? <TablerFilled name="star" size={16} /> : <Tabler name="star" size={16} />);
 
 export const CalendarIcon = () => <Tabler name="calendar" size={16} />;

@@ -20,6 +20,7 @@ import {
   DotCursorIcon,
   DrawingsEyeIcon,
   EraserIcon,
+  FavoritesIcon,
   GripIcon,
   KeepDrawingIcon,
   StarIcon,
@@ -417,6 +418,216 @@ function MagnetGroup({ ctx, open, onOpen }: { ctx: WidgetContext; open: boolean;
 }
 
 /** Left vertical tool bar (TradingView layout). On narrow screens it slides in over the chart. */
+/**
+ * 즐겨찾기 in the drawing bar: a click shows the starred tools (☆ in each tool list) as a bar over the
+ * chart, or closes it; resting on it (or its corner) lists them — pick one, or take it out.
+ */
+function FavoritesGroup({
+  ctx,
+  favorites,
+  open,
+  onOpen,
+  onPick,
+  barShown,
+  onBarShown,
+}: {
+  ctx: WidgetContext;
+  favorites: DrawingDefinition[];
+  open: boolean;
+  onOpen(open: boolean): void;
+  onPick(tool: DrawingType): void;
+  barShown: boolean;
+  onBarShown(shown: boolean): void;
+}) {
+  const s = useStore(ctx.store);
+  const t = stringsOf(s);
+  const ref = useRef<HTMLDivElement>(null);
+  const menu = useBesideAnchor<HTMLDivElement>(open, ref);
+  const hover = useHoverOpen(open, onOpen, ref);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onOpen(false);
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', close, true);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  // The star shows or closes the bar over the chart (nothing starred yet: it opens the list, which says how).
+  const shown = barShown && favorites.length > 0;
+  const tip = favorites.length === 0 ? t.favorites : shown ? t.favoritesBarHide : t.favoritesBarShow;
+  return (
+    <div class="fnc-tool-group" ref={ref} data-open={open} onPointerEnter={hover.onPointerEnter} onPointerLeave={hover.onPointerLeave}>
+      <button
+        class="fnc-btn fnc-fav-group"
+        data-tip={tip}
+        aria-label={tip}
+        aria-pressed={shown}
+        onClick={() => {
+          if (favorites.length === 0) return hover.toggle();
+          onOpen(false);
+          onBarShown(!shown);
+        }}
+      >
+        <FavoritesIcon />
+      </button>
+      <button class="fnc-tool-more" aria-label={`${t.moreTools}: ${t.favorites}`} aria-haspopup="menu" aria-expanded={open} onClick={hover.toggle}>
+        <span class="fnc-tool-corner">
+          <CornerIcon />
+        </span>
+        <span class="fnc-tool-chevron">
+          <ChevronRightIcon />
+        </span>
+      </button>
+      {open && (
+        <div class="fnc-menu fnc-tool-menu fnc-fav-menu" role="menu" ref={menu}>
+          <div class="fnc-tool-section" role="presentation">
+            {t.favorites}
+          </div>
+          {favorites.length === 0 && <p class="fnc-fav-empty">{t.favoritesEmpty}</p>}
+          {favorites.map((def) => (
+            <div class="fnc-tool-row" key={def.type}>
+              <button
+                class="fnc-menu-item"
+                role="menuitemradio"
+                aria-checked={s.drawingTool === def.type}
+                onClick={() => {
+                  onOpen(false);
+                  onPick(def.type);
+                }}
+              >
+                <ToolIcon def={def} locale={s.locale} />
+                <span>{def.name[s.locale]}</span>
+              </button>
+              <button class="fnc-tool-fav" aria-pressed={true} aria-label={`${t.unfavoriteTool}: ${def.name[s.locale]}`} data-tip={t.unfavoriteTool} onClick={() => ctx.toggleFavoriteTool(def.type)}>
+                <StarIcon filled />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Where the floating 즐겨찾기 bar is (px from the top left of the chart body; none: its default place) and whether it shows. */
+const FAVBAR_KEY = 'fnc-favbar';
+interface FavbarState {
+  shown: boolean;
+  at?: [number, number];
+}
+
+/**
+ * The starred tools as a bar over the chart, moved by its grip (remembered; a double-click puts it
+ * back) and kept inside the chart when it shrinks. One click arms a tool, again disarms it.
+ */
+function FavoritesBar({
+  ctx,
+  host,
+  favorites,
+  at,
+  onMove,
+  onHide,
+  onPick,
+}: {
+  ctx: WidgetContext;
+  host: HTMLElement;
+  favorites: DrawingDefinition[];
+  at: [number, number] | undefined;
+  onMove(at: [number, number] | undefined): void;
+  onHide(): void;
+  onPick(tool: DrawingType | null): void;
+}) {
+  const s = useStore(ctx.store);
+  const t = stringsOf(s);
+  const bar = useRef<HTMLDivElement>(null);
+  const [dragAt, setDragAt] = useState<[number, number] | null>(null);
+  // Where the charts are inside the body (x, y, width, height): an app can put its own panels in the
+  // body under them (an account panel…), so the bar sits on, and stays on, the charts themselves.
+  const frame = (): [number, number, number, number] => {
+    const area = host.querySelector<HTMLElement>('.fnc-grid') ?? host;
+    const a = area.getBoundingClientRect();
+    const b = host.getBoundingClientRect();
+    return [a.left - b.left, a.top - b.top, a.width, a.height];
+  };
+  const [room, setRoom] = useState<[number, number, number, number]>(frame);
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(() => setRoom(frame()));
+    ro.observe(host);
+    const area = host.querySelector('.fnc-grid');
+    if (area) ro.observe(area);
+    return () => ro.disconnect();
+  }, [host]);
+  // The bar's own size (its place is worked out from it; hidden until it's known).
+  const [size, setSize] = useState<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (el && (el.offsetWidth !== size?.[0] || el.offsetHeight !== size?.[1])) setSize([el.offsetWidth, el.offsetHeight]);
+  });
+  const clamp = ([x, y]: [number, number]): [number, number] => {
+    const [rx, ry, rw, rh] = room;
+    const [w, h] = size ?? [0, 0];
+    return [Math.round(Math.min(Math.max(rx, x), rx + Math.max(0, rw - w))), Math.round(Math.min(Math.max(ry, y), ry + Math.max(0, rh - h)))];
+  };
+  // Its default place: centred near the charts' bottom (over the time axis).
+  const home = (): [number, number] => [room[0] + (room[2] - (size?.[0] ?? 0)) / 2, room[1] + room[3] - (size?.[1] ?? 0) - 72];
+  const place = dragAt ?? (size ? clamp(at ?? home()) : null);
+
+  const startMove = (e: PointerEvent) => {
+    e.preventDefault();
+    const el = bar.current;
+    if (!el) return;
+    const box = host.getBoundingClientRect();
+    const own = el.getBoundingClientRect();
+    const from: [number, number] = [own.left - box.left, own.top - box.top];
+    const start = [e.clientX, e.clientY] as const;
+    const next = (ev: PointerEvent) => clamp([from[0] + ev.clientX - start[0], from[1] + ev.clientY - start[1]]);
+    const move = (ev: PointerEvent) => setDragAt(next(ev));
+    const up = (ev: PointerEvent) => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      setDragAt(null);
+      onMove(next(ev));
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  };
+
+  return createPortal(
+    <div
+      ref={bar}
+      class="fnc-favbar"
+      role="toolbar"
+      aria-label={t.favorites}
+      style={place ? { left: `${place[0]}px`, top: `${place[1]}px` } : { visibility: 'hidden' }}
+    >
+      <button class="fnc-btn fnc-favbar-grip" data-tip={t.moveBar} aria-label={t.moveBar} onPointerDown={startMove} onDblClick={() => onMove(undefined)}>
+        <GripIcon />
+      </button>
+      {favorites.map((def) => (
+        <button
+          key={def.type}
+          class="fnc-btn"
+          data-tip={def.name[s.locale]}
+          aria-label={def.name[s.locale]}
+          aria-pressed={s.drawingTool === def.type}
+          onClick={() => onPick(s.drawingTool === def.type ? null : def.type)}
+        >
+          <ToolIcon def={def} locale={s.locale} />
+        </button>
+      ))}
+      <button class="fnc-btn fnc-favbar-hide" data-tip={t.favoritesBarHide} aria-label={t.favoritesBarHide} onClick={onHide}>
+        <SmallCloseIcon />
+      </button>
+    </div>,
+    host,
+  );
+}
+
 export function DrawingToolbar({ ctx }: { ctx: WidgetContext }) {
   const s = useStore(ctx.store);
   const t = stringsOf(s);
@@ -464,6 +675,14 @@ export function DrawingToolbar({ ctx }: { ctx: WidgetContext }) {
   const defs = ctx.chart.drawingDefinitions();
   const groups = toolGroups(defs);
   const favorites = s.favoriteTools.map((type) => defs.find((d) => d.type === type)).filter((d): d is DrawingDefinition => !!d);
+  // The floating 즐겨찾기 bar: over the chart body (the drawing bar's column and the chart beside it).
+  const [favbar, setFavbarState] = useState<FavbarState>(() => readJson<FavbarState>(FAVBAR_KEY, { shown: false }));
+  const setFavbar = (next: FavbarState) => {
+    setFavbarState(next);
+    writeJson(FAVBAR_KEY, next);
+  };
+  const [body, setBody] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setBody(barRef.current?.closest<HTMLElement>('.fnc-body') ?? null), []);
   const allLocked = s.drawingsLocked;
   // One change (one undo step) for every drawing of this pane.
   const lockAll = () => ctx.chart.setDrawings(ctx.chart.getDrawings().map((d) => ({ ...d, style: { ...d.style, locked: !allLocked } })));
@@ -499,23 +718,16 @@ export function DrawingToolbar({ ctx }: { ctx: WidgetContext }) {
         </button>
       )}
       <CursorGroup ctx={ctx} open={openGroup === '__cursor'} onOpen={(open) => setOpenGroup((cur) => (open ? '__cursor' : cur === '__cursor' ? null : cur))} onPick={() => pick(null)} />
-      {favorites.length > 0 && (
-        <>
-          {favorites.map((def) => (
-            <button
-              key={`fav-${def.type}`}
-              class="fnc-btn fnc-fav-tool"
-              data-tip={def.name[s.locale]}
-              aria-label={def.name[s.locale]}
-              aria-pressed={s.drawingTool === def.type}
-              onClick={() => pick(s.drawingTool === def.type ? null : def.type)}
-            >
-              <ToolIcon def={def} locale={s.locale} />
-            </button>
-          ))}
-          <div class="fnc-hsep" />
-        </>
-      )}
+      <FavoritesGroup
+        ctx={ctx}
+        favorites={favorites}
+        open={openGroup === '__favorites'}
+        onOpen={(open) => setOpenGroup((cur) => (open ? '__favorites' : cur === '__favorites' ? null : cur))}
+        onPick={pick}
+        barShown={favbar.shown}
+        onBarShown={(shown) => setFavbar({ ...favbar, shown })}
+      />
+      <div class="fnc-hsep" />
       {groups.map(([key, tools]) => (
         <ToolGroup
           key={key}
@@ -575,6 +787,17 @@ export function DrawingToolbar({ ctx }: { ctx: WidgetContext }) {
         </button>
       )}
     </div>
+      {body && favbar.shown && favorites.length > 0 && (
+        <FavoritesBar
+          ctx={ctx}
+          host={body}
+          favorites={favorites}
+          at={favbar.at}
+          onMove={(at) => setFavbar(at ? { ...favbar, at } : { shown: favbar.shown })}
+          onHide={() => setFavbar({ ...favbar, shown: false })}
+          onPick={pick}
+        />
+      )}
     </>
   );
 }
@@ -588,6 +811,8 @@ const DASH_ORDER: NonNullable<DrawingStyle['dash']>[] = ['solid', 'dashed', 'dot
 const POS_KEY = 'fnc-selbar-pos';
 /** On a phone the bar is docked along the chart's bottom: how far its grip has lifted it (px). */
 const LIFT_KEY = 'fnc-selbar-lift';
+/** …and how far it has moved it sideways from the middle (px). */
+const SHIFT_KEY = 'fnc-selbar-shift';
 /**
  * 그리기 템플릿: looks saved by name, per tool (color, width, line style, part colors, font size —
  * not the text, the lock or whether it's hidden). Kept in this browser.
@@ -702,6 +927,7 @@ export function SelectionBar({ ctx }: { ctx: WidgetContext }) {
   const d = s.selection;
   const [offset, setOffset] = useState<[number, number]>(() => readJson(POS_KEY, [0, 0]));
   const [lift, setLift] = useState<number>(() => readJson(LIFT_KEY, 0));
+  const [shift, setShift] = useState<number>(() => readJson(SHIFT_KEY, 0));
   const [menu, setMenu] = useState<null | 'colors' | 'font' | 'template' | 'levels' | 'options' | 'order' | 'coords' | 'visibility' | 'note' | 'line' | 'more'>(null);
   // Phones: everything but the color in one sheet from the bottom (⚙). The color: 🖌 opens the board.
   const [sheet, setSheet] = useState(false);
@@ -766,12 +992,16 @@ export function SelectionBar({ ctx }: { ctx: WidgetContext }) {
       pop.style.overflowY = 'auto';
     }
   }, [menu]);
-  // A lifted bar stays on the chart when the chart gets shorter (a phone turned sideways…).
+  // A lifted or shifted bar stays on the chart when the chart gets smaller (a phone turned sideways…).
   useLayoutEffect(() => {
     const el = bar.current;
-    if (!el || !lift) return;
-    const over = Math.max(ctx.root.getBoundingClientRect().top, 0) + 8 - el.getBoundingClientRect().top;
-    if (over > 0) setLift(Math.max(0, lift - Math.ceil(over)));
+    if (!el || (!lift && !shift)) return;
+    const host = ctx.root.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const over = Math.max(host.top, 0) + 8 - r.top;
+    if (lift && over > 0) setLift(Math.max(0, lift - Math.ceil(over)));
+    if (shift > 0 && r.right > host.right - 4) setShift(Math.max(0, shift - Math.ceil(r.right - host.right + 4)));
+    if (shift < 0 && r.left < host.left + 4) setShift(Math.min(0, shift + Math.ceil(host.left + 4 - r.left)));
   });
   if (!d || s.layout.plotWidth <= 0) return null;
 
@@ -846,20 +1076,34 @@ export function SelectionBar({ ctx }: { ctx: WidgetContext }) {
   const startMove = (e: PointerEvent) => {
     e.preventDefault();
     const el = bar.current;
-    // Docked along the bottom (phones; the styles say so): the grip moves it up and down only.
+    // Docked along the bottom (phones; the styles say so): the grip moves it up and down, and sideways
+    // as far as the chart's edges (a bar as wide as the chart can't go sideways at all).
     if (el && getComputedStyle(el).getPropertyValue('--fnc-selbar-dock').trim() === 'bottom') {
+      const x0 = e.clientX;
       const y0 = e.clientY;
       const from = lift;
-      const top = el.getBoundingClientRect().top + from - Math.max(ctx.root.getBoundingClientRect().top, 0) - 8;
+      const fromX = shift;
+      const host = ctx.root.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const top = r.top + from - Math.max(host.top, 0) - 8;
+      const minX = fromX - Math.max(0, r.left - host.left - 4);
+      const maxX = fromX + Math.max(0, host.right - 4 - r.right);
       const at = (ev: PointerEvent) => Math.round(Math.min(Math.max(0, from + y0 - ev.clientY), Math.max(0, top)));
-      const move = (ev: PointerEvent) => setLift(at(ev));
+      const atX = (ev: PointerEvent) => Math.round(Math.min(Math.max(minX, fromX + ev.clientX - x0), maxX));
+      const move = (ev: PointerEvent) => {
+        setLift(at(ev));
+        setShift(atX(ev));
+      };
       const up = (ev: PointerEvent) => {
         document.removeEventListener('pointermove', move);
         document.removeEventListener('pointerup', up);
         document.removeEventListener('pointercancel', up);
         const next = at(ev);
+        const nextX = atX(ev);
         setLift(next);
+        setShift(nextX);
         writeJson(LIFT_KEY, next);
+        writeJson(SHIFT_KEY, nextX);
       };
       document.addEventListener('pointermove', move);
       document.addEventListener('pointerup', up);
@@ -1213,7 +1457,7 @@ export function SelectionBar({ ctx }: { ctx: WidgetContext }) {
     </>
   );
   return (
-    <div ref={bar} class="fnc-selbar" role="toolbar" style={{ left: `${s.layout.plotWidth / 2 + offset[0]}px`, top: `${8 + offset[1]}px`, '--fnc-selbar-lift': `${lift}px` }}>
+    <div ref={bar} class="fnc-selbar" role="toolbar" style={{ left: `${s.layout.plotWidth / 2 + offset[0]}px`, top: `${8 + offset[1]}px`, '--fnc-selbar-lift': `${lift}px`, '--fnc-selbar-shift': `${shift}px` }}>
       <button
         class="fnc-btn fnc-selbar-grip"
         data-tip={t.moveBar}
@@ -1224,6 +1468,8 @@ export function SelectionBar({ ctx }: { ctx: WidgetContext }) {
           writeJson(POS_KEY, [0, 0]);
           setLift(0);
           writeJson(LIFT_KEY, 0);
+          setShift(0);
+          writeJson(SHIFT_KEY, 0);
         }}
       >
         <GripIcon />

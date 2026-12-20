@@ -1404,9 +1404,30 @@ const CSS = /* css */ `
 .fnc-tool-row .fnc-menu-item { flex: 1; padding-right: 36px; }
 .fnc-tool-fav { position: absolute; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--fnc-text-2); opacity: 0; cursor: pointer; }
 .fnc-tool-row:hover .fnc-tool-fav, .fnc-tool-fav:focus-visible, .fnc-tool-fav[aria-pressed='true'] { opacity: 1; }
-.fnc-tool-fav[aria-pressed='true'] { color: #FFB400; }
+.fnc-tool-fav[aria-pressed='true'] { color: var(--fnc-text); }
 .fnc-tool-fav:hover { background: var(--fnc-surface); color: var(--fnc-text); }
 @media (hover: none) { .fnc-tool-fav { opacity: 1; } }
+/* 즐겨찾기: the drawing bar's star, its list, and the floating bar. */
+.fnc-fav-empty { margin: 0; padding: 2px 12px 10px; max-width: 260px; color: var(--fnc-text-2); font-size: 12px; line-height: 1.5; white-space: normal; }
+.fnc-favbar {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: calc(var(--fnc-radius) + 4px);
+  background: var(--fnc-bg);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.12), 0 0 0 1px var(--fnc-border);
+  pointer-events: auto;
+}
+.fnc-favbar .fnc-btn { width: 32px; height: 32px; }
+.fnc-favbar .fnc-favbar-grip { width: 18px; color: var(--fnc-text-3); cursor: grab; touch-action: none; }
+.fnc-favbar .fnc-favbar-grip:active { cursor: grabbing; }
+.fnc-favbar .fnc-favbar-hide { width: 22px; color: var(--fnc-text-3); }
+.fnc-favbar .fnc-favbar-hide:hover { color: var(--fnc-text); }
+/* Phones draw from their own sheet (the pencil): no floating bar over a small chart. */
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .fnc-favbar { display: none; } }
 .fnc-selbar-font { min-width: 32px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fnc-tool-letter { font-size: 13px; font-weight: 700; }
 .fnc-svg-icon { display: inline-flex; }
@@ -1675,21 +1696,27 @@ const CSS = /* css */ `
     box-shadow: 4px 0 16px rgb(0 0 0 / 0.08);
   }
   .fnc-drawbar[data-open='true'] { transform: none; }
-  /* The selected drawing's bar: the width of the chart, at its bottom, in as many rows as it takes;
-     its menus open upward over the chart, as wide as the bar. */
+  /* The selected drawing's bar: as wide as its buttons, centred at the chart's bottom (in as many
+     rows as it takes on a narrower chart); its menus open upward over the chart, as wide as the bar. */
   .fnc-selbar {
     top: auto !important;
     bottom: 56px;
-    left: 8px !important;
-    right: 8px;
-    /* Docked: its grip (first, on the left) lifts it up the chart and back. */
+    left: 50% !important;
+    right: auto;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    /* Docked: its grip (first, on the left) moves it about the chart's bottom, up and sideways. */
     --fnc-selbar-dock: bottom;
-    transform: translateY(calc(-1 * var(--fnc-selbar-lift, 0px)));
+    transform: translate(calc(-50% + var(--fnc-selbar-shift, 0px)), calc(-1 * var(--fnc-selbar-lift, 0px)));
     flex-wrap: wrap;
     justify-content: center;
     row-gap: 4px;
   }
   .fnc-selbar-grip { width: 24px !important; }
+  /* Its buttons close together (a finger still gets the full height): narrower, no gap between. */
+  .fnc-selbar { gap: 0; padding: 4px; }
+  .fnc-selbar .fnc-btn:not(.fnc-selbar-grip) { width: 28px; }
+  .fnc-selbar > .fnc-sep { margin: 0 3px; }
   .fnc-selbar-menu { position: static; }
   .fnc-selbar-pop {
     top: auto;
