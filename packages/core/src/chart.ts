@@ -376,6 +376,13 @@ const COMPARE_COLORS = ['#F06595', '#15AABF', '#FF9F0A', '#7048E8', '#12B886'];
 const MAX_COMPARES = COMPARE_COLORS.length;
 const HISTORY_LIMIT = 100;
 
+/** JSON with every object's keys in order: the same value however it was stored (a database may reorder keys). */
+const sortedJson = (json: string): string => {
+  const sort = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort((v as Record<string, unknown>)[k])])) : v;
+  return JSON.stringify(sort(JSON.parse(json)));
+};
+
 interface CompareEntry {
   symbol: string;
   info: SymbolInfo | null;
@@ -1526,6 +1533,10 @@ export class Chart {
    */
   async load(input: ChartState | unknown, options: { symbol?: boolean } = {}): Promise<void> {
     const state = parseChartState(input);
+    // Undo steps are kept when what comes in is what's on screen (the same drawings and indicators,
+    // e.g. an account's or another tab's copy of this layout read back): only a different layout
+    // starts them over.
+    const before = { symbol: this.symbol?.symbol ?? '', snapshot: this.historySnapshot(), undo: [...this.history.undo], redo: [...this.history.redo] };
     // Replace every symbol's drawings with the saved ones, starting with the current symbol, so
     // a following symbol switch parks the *saved* set rather than what was on screen before.
     this.drawingsBySymbol.clear();
@@ -1552,7 +1563,13 @@ export class Chart {
     const compares = state.compares ?? [];
     for (const symbol of [...this.compares.keys()]) if (!compares.includes(symbol)) this.removeCompare(symbol);
     if (this.datafeed) for (const symbol of compares) void this.addCompare(symbol);
-    this.resetHistory();
+    const after = this.historySnapshot();
+    if ((this.symbol?.symbol ?? '') === before.symbol && (after === before.snapshot || sortedJson(after) === sortedJson(before.snapshot))) {
+      this.history.undo = before.undo;
+      this.history.redo = before.redo;
+      this.history.current = after;
+      this.emitHistory();
+    } else this.resetHistory();
     this.invalidate();
     this.stateChanged();
   }
