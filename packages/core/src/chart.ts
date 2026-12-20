@@ -191,6 +191,12 @@ export interface ChartEvents {
   chartTypeChange: ChartType;
   settingsChange: ChartSettings;
   /**
+   * 자동 맞춤 turned on or off: `price` the price pane's (priceAutoScale), `lowerPanes` every pane
+   * below it (lowerPanesAutoScale). Dragging an axis or a pane turns it off, double-clicking an axis
+   * or resetView back on; told once per frame, after the change is drawn — for a button that shows it.
+   */
+  autoScaleChange: { price: boolean; lowerPanes: boolean };
+  /**
    * Something worth persisting changed (symbol, interval, chart type, settings, indicators,
    * drawings). Batched per tick — a good hook for autosaving `save()`.
    */
@@ -522,6 +528,7 @@ export class Chart {
   private lastCrosshairKey = '';
   private lastRangeKey = '';
   private lastLayoutKey = '';
+  private lastAutoScaleKey = '';
   private dataVersion = 0;
   private emittedDataVersion = -1;
   private rafId = 0;
@@ -3803,6 +3810,13 @@ export class Chart {
     if (layoutKey !== this.lastLayoutKey) {
       this.lastLayoutKey = layoutKey;
       this.emitter.emit('layoutChange', layout);
+    }
+    const price = this.mainScale.autoScale;
+    const lowerPanes = this.lowerPanesAutoScale;
+    const autoKey = `${price}:${lowerPanes}`;
+    if (autoKey !== this.lastAutoScaleKey) {
+      this.lastAutoScaleKey = autoKey;
+      this.emitter.emit('autoScaleChange', { price, lowerPanes });
     }
     if (this.dataVersion !== this.emittedDataVersion) {
       this.emittedDataVersion = this.dataVersion;
