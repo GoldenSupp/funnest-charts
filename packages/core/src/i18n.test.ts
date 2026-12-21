@@ -28,6 +28,9 @@ describe('chart languages', () => {
     expect(resolutionLabel('60', 'ja')).toBe('1h');
     expect(intlLocale('ja')).toBe('ja');
     expect(intlLocale('ko')).toBe('ko-KR');
+    expect(intlLocale('en_US')).toBe('en-US');
+    expect(intlLocale('')).toBe('en-US');
+    expect(intlLocale('zh-tw')).toBe('zh-TW');
 
     registerChartStrings('ja', { high: '高値', weekdays: ['日', '月', '火', '水', '木', '金', '土'], interval: { hours: (n) => `${n}時間` } });
     expect(chartStrings('ja').high).toBe('高値');

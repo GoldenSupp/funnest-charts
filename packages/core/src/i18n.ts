@@ -27,9 +27,24 @@ function baseLanguage(locale: string): string {
   return dash > 0 ? locale.slice(0, dash) : locale;
 }
 
-/** The Intl locale for dates and numbers: 'ko' → 'ko-KR', 'en' → 'en-US', others as given. */
+const intlChecked = new Map<string, string>();
+/**
+ * The Intl locale for dates and numbers: 'ko' → 'ko-KR', 'en' → 'en-US', others as given — or
+ * 'en-US' when Intl refuses the code ('en_US', '') instead of throwing a RangeError mid-draw.
+ */
 export function intlLocale(locale: Locale): string {
-  return locale === 'ko' ? 'ko-KR' : locale === 'en' ? 'en-US' : locale;
+  if (locale === 'ko') return 'ko-KR';
+  if (locale === 'en') return 'en-US';
+  let checked = intlChecked.get(locale);
+  if (checked === undefined) {
+    try {
+      checked = Intl.getCanonicalLocales(locale)[0] ?? 'en-US';
+    } catch {
+      checked = 'en-US';
+    }
+    intlChecked.set(locale, checked);
+  }
+  return checked;
 }
 
 /** Every word the chart draws on its canvas (the widget's own words live in @funnest/charts-ui). */

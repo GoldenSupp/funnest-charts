@@ -398,6 +398,11 @@ const CSS = /* css */ `
 .fnc-star:hover { color: #FF9F0A; }
 .fnc-menu-row.is-favorite .fnc-star { opacity: 1; color: #FF9F0A; }
 @media (hover: none) { .fnc-star { opacity: 0.5; } }
+/* A star under the pointer shows lit (filled, in its on color): what a click does. Pointer screens
+   only — on a touch screen hover stays after a tap and would show a star just turned off as on. */
+@media (hover: hover) {
+  .fnc-star[aria-pressed]:hover svg, .fnc-sr-star:hover svg, .fnc-tool-fav:hover svg { fill: currentColor; }
+}
 
 /* 직접 추가: the interval menu's last part — a number, its unit, 추가. */
 .fnc-interval-remove:hover { color: var(--fnc-down, #f04452); }
