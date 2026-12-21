@@ -2,10 +2,30 @@ import { DAY_MS, resolutionToMs } from './resolution.js';
 import type { Bar, Resolution } from './types.js';
 
 const offsetFormatters = new Map<string, Intl.DateTimeFormat>();
+/**
+ * Offsets by zone and quarter hour (UTC): an offset only changes on a quarter-hour boundary, so one
+ * Intl call answers every instant in it. Session shading asks once per visible bar per frame, and a
+ * formatToParts call is ~3 µs — 1,000 bars were 3 ms a frame. Cleared when it grows past OFFSETS_MAX.
+ */
+const offsetMemo = new Map<string, Map<number, number>>();
+const QUARTER_MS = 15 * 60_000;
+const OFFSETS_MAX = 50_000;
 
 /** UTC offset (ms) of `timeZone` at instant `time`. Positive east of UTC (Asia/Seoul = +9h). */
 export function timeZoneOffset(time: number, timeZone: string): number {
   if (timeZone === 'UTC') return 0;
+  const q = Math.floor(time / QUARTER_MS);
+  let memo = offsetMemo.get(timeZone);
+  const hit = memo?.get(q);
+  if (hit !== undefined) return hit;
+  const offset = intlOffset(q * QUARTER_MS, timeZone);
+  if (!memo) offsetMemo.set(timeZone, (memo = new Map()));
+  if (memo.size >= OFFSETS_MAX) memo.clear();
+  memo.set(q, offset);
+  return offset;
+}
+
+function intlOffset(time: number, timeZone: string): number {
   let dtf = offsetFormatters.get(timeZone);
   if (!dtf) {
     dtf = new Intl.DateTimeFormat('en-US', {

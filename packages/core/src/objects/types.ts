@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n.js';
 import type { Painter } from '../render/painter.js';
 import type { Palette } from '../render/renderer.js';
 
@@ -15,7 +16,7 @@ export interface PaneCoords {
   snapPrice(price: number): number;
   formatPrice(price: number): string;
   /** The chart's language, for words a tool writes (봉 / bars). */
-  locale?: 'ko' | 'en';
+  locale?: Locale;
 }
 
 export interface ObjectRenderContext {

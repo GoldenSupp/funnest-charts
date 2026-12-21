@@ -1,3 +1,4 @@
+import { chartStrings, type Locale } from './i18n.js';
 import type { TickSize } from './types.js';
 
 /** Number of decimal places in a finite number (handles exponent notation like 1e-8). */
@@ -55,24 +56,11 @@ export function formatPrice(
   return sign + (frac ? `${intPart}.${frac}` : intPart);
 }
 
-const COMPACT_UNITS: Record<'ko' | 'en', ReadonlyArray<readonly [number, string]>> = {
-  ko: [
-    [1e12, '조'],
-    [1e8, '억'],
-    [1e4, '만'],
-  ],
-  en: [
-    [1e9, 'B'],
-    [1e6, 'M'],
-    [1e3, 'K'],
-  ],
-};
-
 /** Compact number for volumes: 1234567 → "123.5만" (ko) / "1.23M" (en). */
-export function formatCompact(value: number, locale: 'ko' | 'en' = 'ko'): string {
+export function formatCompact(value: number, locale: Locale = 'ko'): string {
   if (!Number.isFinite(value)) return '';
   const abs = Math.abs(value);
-  for (const [unit, suffix] of COMPACT_UNITS[locale]) {
+  for (const [unit, suffix] of chartStrings(locale).compactUnits) {
     if (abs >= unit) {
       const scaled = value / unit;
       const digits = Math.abs(scaled) < 10 ? 2 : Math.abs(scaled) < 100 ? 1 : 0;

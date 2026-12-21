@@ -78,6 +78,9 @@ export interface TradingChartOptions extends Omit<ChartOptions, 'datafeed'> {
   /**
    * localStorage key prefix for UI preferences (favorite intervals, recent searches).
    * Default 'funnest-charts'. Pass null to keep them in memory only.
+   * Not covered: the drawing tools' own preferences — recent colors, the favorites bar, the
+   * selection bar's place, style templates — and the settings dialog's 적용 범위 stay in this
+   * browser under shared `fnc-*` keys (every chart on the page uses the same ones), whatever this is.
    */
   storageKey?: string | null;
   /** Ctrl/⌘ + K opens symbol search. Default true. */

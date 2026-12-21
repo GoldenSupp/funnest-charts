@@ -156,6 +156,17 @@ SVG 차트 컴포넌트는 페이지의 `color-scheme`과 `--fnv-*` CSS 변수�
 <FnChart datafeed={myDatafeed} symbol="005930" locale="ko" strings={{ addIndicator: '보조지표' }} />
 ```
 
+다른 언어 코드도 쓸 수 있어요(`locale="ja"`): 날짜와 숫자는 그 언어의 Intl을 따르고, 번역하지 않은 문구는 영어로 보여요.
+캔버스에 그리는 몇 가지 문구(축 날짜, 주기 이름, 최고·최저, 체결 표시)는 `registerChartStrings`로 넣어요:
+
+```ts
+import { registerChartStrings } from '@funnest/charts';
+
+registerChartStrings('ja', { high: '高値', low: '安値', weekdays: ['日', '月', '火', '水', '木', '金', '土'], interval: { hours: (n) => `${n}時間` } });
+```
+
+지표와 그리기 도구 이름은 `{ en, ko, … }` 객체예요: 직접 만든 정의에 그 언어 키를 더하고, 읽을 때는 `localize(def.name, locale)`를 써요.
+
 ## 차트 로고 (표시 의무)
 
 트레이딩 차트 왼쪽 아래에 작은 Funnest 로고가 보이고, 누르면 [charts.funnest.xyz](https://charts.funnest.xyz/)로 가요.\

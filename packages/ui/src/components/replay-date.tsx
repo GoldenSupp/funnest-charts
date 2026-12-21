@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { intlLocale } from '@funnest/charts';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { WidgetContext } from '../context.js';
 import { stringsOf } from '../i18n.js';
@@ -18,12 +19,12 @@ export function ReplayDateDialog({ ctx }: { ctx: WidgetContext }) {
   const [range, setRange] = useState<{ start: number | null; end: number | null }>({ start: null, end: null });
   const [busy, setBusy] = useState(false);
   const close = () => ctx.store.set({ dialog: null });
-  const locale = s.locale === 'en' ? 'en-US' : 'ko-KR';
+  const locale = intlLocale(s.locale);
   const text = useMemo<ReplayRangeText>(() => {
     const thisYear = new Date().getUTCFullYear();
     const month = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', timeZone: 'UTC' });
-    const day = new Intl.DateTimeFormat(locale, { month: s.locale === 'en' ? 'short' : 'long', day: 'numeric', timeZone: 'UTC' });
-    const dayYear = new Intl.DateTimeFormat(locale, { year: 'numeric', month: s.locale === 'en' ? 'short' : 'long', day: 'numeric', timeZone: 'UTC' });
+    const day = new Intl.DateTimeFormat(locale, { month: s.locale === 'ko' ? 'long' : 'short', day: 'numeric', timeZone: 'UTC' });
+    const dayYear = new Intl.DateTimeFormat(locale, { year: 'numeric', month: s.locale === 'ko' ? 'long' : 'short', day: 'numeric', timeZone: 'UTC' });
     const wd = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
     const fill = (tpl: string, vars: Record<string, string>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? '');
     return {

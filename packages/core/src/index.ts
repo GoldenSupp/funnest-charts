@@ -4,7 +4,8 @@ export type { ChartSettings, ChartState, ChartThemeColors, ChartThemePreset, Ohl
 export type { ChartContextMenu, ChartEvents, ChartLayout, ChartOptions, ChartPaneLayout, CompareInfo, IndicatorLegendItem, LegendItem, LegendItemOptions, ReplayStatus, ScreenshotOptions } from './chart.js';
 export type { PriceScaleMode } from './model/price-scale.js';
 export type { CrosshairInfo, CursorMode, PaneId } from './render/renderer.js';
-export type { Locale } from './model/time-format.js';
+export type { BuiltinLocale, ChartStrings, ChartStringsPatch, Locale, Localized } from './i18n.js';
+export { CHART_STRINGS, chartStrings, intlLocale, localize, registerChartStrings } from './i18n.js';
 export { browserLocale, defaultTimeZone, safeTimeZone } from './model/time-format.js';
 export type { IndexRange, TimeScaleOptions } from './model/time-scale.js';
 export type {

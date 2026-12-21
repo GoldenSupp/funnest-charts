@@ -1,4 +1,4 @@
-import type { Locale } from '../model/time-format.js';
+import type { Localized } from '../i18n.js';
 import type { Bar } from '../types.js';
 import { bollinger, ema, macd, rsi, sma } from './math.js';
 
@@ -10,7 +10,7 @@ export type IndicatorType = BuiltinIndicatorType | (string & {});
 /** Which price an indicator reads from each bar. */
 export type PriceSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4';
 
-export const PRICE_SOURCES: { value: PriceSource; label: Record<Locale, string> }[] = [
+export const PRICE_SOURCES: { value: PriceSource; label: Localized }[] = [
   { value: 'close', label: { ko: '종가', en: 'Close' } },
   { value: 'open', label: { ko: '시가', en: 'Open' } },
   { value: 'high', label: { ko: '고가', en: 'High' } },
@@ -31,7 +31,7 @@ export type IndicatorParams = Record<string, IndicatorParamValue>;
 
 export interface IndicatorParamSpec {
   key: string;
-  label: Record<Locale, string>;
+  label: Localized;
   /** 'lines' = a list of {period, source} rows (moving averages). */
   kind: 'number' | 'source' | 'lines';
   min?: number;
@@ -246,8 +246,8 @@ export interface IndicatorOutput {
 
 export interface IndicatorDefinition {
   type: IndicatorType;
-  name: Record<Locale, string>;
-  description: Record<Locale, string>;
+  name: Localized;
+  description: Localized;
   /** Drawn over the candles (true) or in its own pane below (false). */
   overlay: boolean;
   params: IndicatorParamSpec[];
@@ -310,23 +310,42 @@ export const wilderLookback = (period: number) => Math.ceil(period + 7 * period)
 /** Distinct line colors that avoid the up/down candle colors. */
 export const SERIES_COLORS = ['#12B886', '#FF9F0A', '#7048E8', '#8B95A1', '#F06595', '#15AABF', '#3182F6', '#795548'];
 
+/** One price per bar. A plain loop: `Float64Array.from(bars, fn)` is ~12× slower (it runs on every tick). */
 export function priceSource(bars: readonly Bar[], source: PriceSource = 'close'): Float64Array {
+  const n = bars.length;
+  const out = new Float64Array(n);
   switch (source) {
     case 'open':
-      return Float64Array.from(bars, (b) => b.open);
+      for (let i = 0; i < n; i++) out[i] = bars[i]!.open;
+      break;
     case 'high':
-      return Float64Array.from(bars, (b) => b.high);
+      for (let i = 0; i < n; i++) out[i] = bars[i]!.high;
+      break;
     case 'low':
-      return Float64Array.from(bars, (b) => b.low);
+      for (let i = 0; i < n; i++) out[i] = bars[i]!.low;
+      break;
     case 'hl2':
-      return Float64Array.from(bars, (b) => (b.high + b.low) / 2);
+      for (let i = 0; i < n; i++) {
+        const b = bars[i]!;
+        out[i] = (b.high + b.low) / 2;
+      }
+      break;
     case 'hlc3':
-      return Float64Array.from(bars, (b) => (b.high + b.low + b.close) / 3);
+      for (let i = 0; i < n; i++) {
+        const b = bars[i]!;
+        out[i] = (b.high + b.low + b.close) / 3;
+      }
+      break;
     case 'ohlc4':
-      return Float64Array.from(bars, (b) => (b.open + b.high + b.low + b.close) / 4);
+      for (let i = 0; i < n; i++) {
+        const b = bars[i]!;
+        out[i] = (b.open + b.high + b.low + b.close) / 4;
+      }
+      break;
     default:
-      return Float64Array.from(bars, (b) => b.close);
+      for (let i = 0; i < n; i++) out[i] = bars[i]!.close;
   }
+  return out;
 }
 
 const num = (p: IndicatorParams, key: string) => Number(p[key]);

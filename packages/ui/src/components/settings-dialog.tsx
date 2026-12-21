@@ -334,7 +334,7 @@ export function SettingsDialog({ ctx }: { ctx: WidgetContext }) {
                             <path d="M35 8v22" stroke={down} stroke-width="1.5" />
                             <rect x="31" y="13" width="8" height="11" rx="1" fill={down} />
                           </svg>
-                          <span>{theme.name[locale === 'en' ? 'en' : 'ko']}</span>
+                          <span>{(locale === 'ko' ? theme.name.ko : theme.name.en)}</span>
                         </button>
                       );
                     })}
@@ -533,8 +533,8 @@ function Preview({ ctx, settings, t }: { ctx: WidgetContext; settings: ChartSett
     // A made-up market of its own (not the real symbol, not its prices): 펀네스트, with the Funnest mark.
     const symbol: SymbolInfo = {
       symbol: PREVIEW_SYMBOL,
-      name: locale === 'en' ? 'Funnest' : '펀네스트',
-      exchange: locale === 'en' ? 'Demo' : '데모',
+      name: locale === 'ko' ? '펀네스트' : 'Funnest',
+      exchange: locale === 'ko' ? '데모' : 'Demo',
       timezone: real.symbolInfo?.timezone ?? 'Asia/Seoul',
       session: '24x7',
       pricePrecision: 0,

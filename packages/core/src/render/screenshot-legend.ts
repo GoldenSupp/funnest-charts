@@ -129,8 +129,3 @@ export function paintLegend(ctx: CanvasRenderingContext2D, layout: LegendLayout,
   ctx.restore();
 }
 
-/** Words the screenshot legend uses (the widget's own strings live in @funnest/charts-ui). */
-export const LEGEND_STRINGS = {
-  ko: { open: '시', high: '고', low: '저', close: '종', volume: '거래량', volumePane: '거래량' },
-  en: { open: 'O', high: 'H', low: 'L', close: 'C', volume: 'Vol', volumePane: 'Volume' },
-} as const;

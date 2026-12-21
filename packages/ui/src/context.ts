@@ -13,6 +13,7 @@ import type {
   MagnetMode,
   LegendItem,
   Locale,
+  Localized,
   ReplayStatus,
   Resolution,
   SymbolInfo,
@@ -181,7 +182,7 @@ export interface IntervalGroup {
 /** A tab in the symbol search dialog. */
 export interface SearchCategory {
   id: string;
-  label: Record<Locale, string>;
+  label: Localized;
   match(info: SymbolInfo): boolean;
 }
 
@@ -191,7 +192,7 @@ export interface SearchCategory {
  */
 export interface SearchExchange {
   name: string;
-  label?: Record<Locale, string>;
+  label?: Localized;
   logoUrl?: string;
 }
 

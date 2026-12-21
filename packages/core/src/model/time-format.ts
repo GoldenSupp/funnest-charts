@@ -1,7 +1,8 @@
 import type { Bar } from '../types.js';
+import { chartStrings, type Locale } from '../i18n.js';
 import type { TimeScale } from './time-scale.js';
 
-export type Locale = 'ko' | 'en';
+export type { Locale } from '../i18n.js';
 
 /**
  * The locale when none is given: Korean for a browser set to Korean, English for everyone else
@@ -26,11 +27,6 @@ export interface TimeParts {
 }
 
 const WEEKDAY_INDEX: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-const WEEKDAYS: Record<Locale, readonly string[]> = {
-  ko: ['일', '월', '화', '수', '목', '금', '토'],
-  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-};
-const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const CACHE_LIMIT = 10_000;
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
@@ -107,15 +103,15 @@ export class TimeFormatter {
   crosshairLabel(time: number, intraday: boolean, seconds = false): string {
     // TradingView's order, the weekday first: '수 2026-07-01', 'Wed 2026-07-01 09:30'.
     const p = this.parts(time);
-    const date = `${WEEKDAYS[this.locale][p.weekday]} ${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
+    const date = `${chartStrings(this.locale).weekdays[p.weekday]} ${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
     return intraday ? `${date} ${pad2(p.hour)}:${pad2(p.minute)}${seconds ? `:${pad2(p.second)}` : ''}` : date;
   }
 
   tickLabel(p: TimeParts, weight: number): string {
-    const ko = this.locale === 'ko';
-    if (weight >= TickWeight.Year) return ko ? `${p.year}년` : String(p.year);
-    if (weight >= TickWeight.Month) return ko ? `${p.month}월` : MONTHS_EN[p.month - 1]!;
-    if (weight >= TickWeight.Day) return ko ? `${p.day}일` : String(p.day);
+    const words = chartStrings(this.locale);
+    if (weight >= TickWeight.Year) return words.axisYear(p.year);
+    if (weight >= TickWeight.Month) return words.axisMonth(p.month);
+    if (weight >= TickWeight.Day) return words.axisDay(p.day);
     return `${pad2(p.hour)}:${pad2(p.minute)}`;
   }
 }

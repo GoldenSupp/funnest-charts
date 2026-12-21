@@ -1,6 +1,6 @@
 import type { Bar } from '../types.js';
 import { shownOnInterval, type IntervalVisibility } from '../intervals.js';
-import type { Locale } from '../model/time-format.js';
+import { chartStrings, type Locale, type Localized } from '../i18n.js';
 import type { Painter } from '../render/painter.js';
 import type { Palette } from '../render/renderer.js';
 import { newId, type AxisBadge, type ObjectHit, type ObjectRenderContext, type PaneCoords, type TimeAxisBadge } from './types.js';
@@ -59,7 +59,7 @@ export type DrawingOptionValue = number | boolean | string;
  */
 export interface DrawingOption {
   key: string;
-  label: Record<Locale, string>;
+  label: Localized;
   /** 'number': a number field (min / max / step, `unit` after it); 'toggle': on / off; 'choice': one of `choices`. */
   kind: 'number' | 'toggle' | 'choice';
   default: DrawingOptionValue;
@@ -67,7 +67,7 @@ export interface DrawingOption {
   max?: number;
   step?: number;
   unit?: string;
-  choices?: { value: string; label: Record<Locale, string> }[];
+  choices?: { value: string; label: Localized }[];
 }
 
 /** A drawing's setting: its own value (kept within the option's range), else the default. */
@@ -132,7 +132,7 @@ export function drawingLevels(def: Pick<DrawingDefinition, 'levels'>, drawing: P
  */
 export interface DrawingColorSlot {
   key: string;
-  name: Record<Locale, string>;
+  name: Localized;
   /** Default color. */
   color: string;
 }
@@ -214,7 +214,7 @@ export interface TextField {
 
 export interface DrawingDefinition {
   type: string;
-  name: Record<Locale, string>;
+  name: Localized;
   /**
    * Drawing bar icon: SVG markup — either a whole `<svg>`, or just the shapes for a 20×20 viewBox
    * drawn with `stroke="currentColor"` (like the built-in icons).
@@ -226,7 +226,7 @@ export interface DrawingDefinition {
    * A heading in that menu (피보나치, 갠, 엘리어트 파동…): consecutive tools with the same section
    * are listed under it, with a divider between sections. Default: no heading.
    */
-  section?: Record<Locale, string>;
+  section?: Localized;
   /** Clicks (or drag ends) needed to place it; with `open`, the fewest it takes. */
   clicks: number;
   /**
@@ -359,15 +359,16 @@ const TRENDLINE_OPTIONS: DrawingOption[] = [
 const HORIZONTAL_OPTIONS: DrawingOption[] = [{ key: 'priceLabel', label: L('가격 라벨', 'Price label'), kind: 'toggle', default: true }];
 
 /** "3일 4시간" / "3d 4h": the span between two times, in its two largest units. */
-function spanText(ms: number, en: boolean): string {
+function spanText(ms: number, locale: Locale): string {
+  const unit = chartStrings(locale).span;
   const m = Math.round(Math.abs(ms) / 60_000);
-  const parts: [number, string, string][] = [
-    [Math.floor(m / 1440), '일', 'd'],
-    [Math.floor((m % 1440) / 60), '시간', 'h'],
-    [m % 60, '분', 'm'],
+  const parts: [number, string][] = [
+    [Math.floor(m / 1440), unit.days],
+    [Math.floor((m % 1440) / 60), unit.hours],
+    [m % 60, unit.minutes],
   ];
   const shown = parts.filter(([n]) => n > 0).slice(0, 2);
-  return shown.length ? shown.map(([n, ko, e]) => `${n}${en ? e : ko}`).join(' ') : en ? '0m' : '0분';
+  return shown.length ? shown.map(([n, u]) => `${n}${u}`).join(' ') : `0${unit.minutes}`;
 }
 
 /** A filled arrowhead at `tip`, pointing away from `from`. */
@@ -489,7 +490,6 @@ export const BUILTIN_DRAWINGS: readonly DrawingDefinition[] = [
       if (rc.option<boolean>('priceLabels')) for (const q of d.points.slice(0, 2)) rc.badge(rc.coords.priceToY(q.price), rc.coords.formatPrice(q.price), color);
       if (rc.option<boolean>('stats') && two) {
         const [q0, q1] = d.points as [DrawingPoint, DrawingPoint];
-        const en = rc.coords.locale === 'en';
         const diff = q1.price - q0.price;
         const pct = q0.price ? (diff / q0.price) * 100 : 0;
         const bars = Math.round(rc.coords.timeToIndex(q1.time) - rc.coords.timeToIndex(q0.time));
@@ -499,8 +499,8 @@ export const BUILTIN_DRAWINGS: readonly DrawingDefinition[] = [
         const parts = [
           rc.option<boolean>('statsPrice') ? `${sign(diff)}${rc.coords.formatPrice(diff)}` : '',
           rc.option<boolean>('statsPercent') ? `${sign(pct)}${pct.toFixed(2)}%` : '',
-          rc.option<boolean>('statsBars') ? `${bars}${en ? ' bars' : '봉'}` : '',
-          rc.option<boolean>('statsTime') ? spanText(q1.time - q0.time, en) : '',
+          rc.option<boolean>('statsBars') ? chartStrings(rc.coords.locale ?? 'ko').bars(bars) : '',
+          rc.option<boolean>('statsTime') ? spanText(q1.time - q0.time, rc.coords.locale ?? 'ko') : '',
           rc.option<boolean>('statsAngle') ? `${angle.toFixed(1)}°` : '',
         ].filter(Boolean);
         if (parts.length) {

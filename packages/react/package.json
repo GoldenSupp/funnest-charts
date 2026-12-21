@@ -26,7 +26,13 @@
     "url": "https://github.com/funnest-xyz/funnest-charts/issues"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    }
   },
   "type": "module",
   "sideEffects": false,

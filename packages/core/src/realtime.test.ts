@@ -10,6 +10,17 @@ describe('bucketStart', () => {
     expect(timeZoneOffset(Date.UTC(2026, 6, 1), 'America/New_York')).toBe(-4 * 3_600_000);
   });
 
+  it('remembers offsets by quarter hour and still turns at a DST change (to the second), also in a +x:45 zone', () => {
+    // New York springs forward at 07:00 UTC on 2026-03-08 (02:00 EST → 03:00 EDT).
+    const turn = Date.UTC(2026, 2, 8, 7);
+    for (let k = 0; k < 2; k++) {
+      expect(timeZoneOffset(turn - 1_000, 'America/New_York')).toBe(-5 * 3_600_000);
+      expect(timeZoneOffset(turn, 'America/New_York')).toBe(-4 * 3_600_000);
+      expect(timeZoneOffset(turn + 14 * 60_000, 'America/New_York')).toBe(-4 * 3_600_000);
+    }
+    expect(timeZoneOffset(Date.UTC(2026, 0, 1, 3, 20), 'Asia/Kathmandu')).toBe(5.75 * 3_600_000);
+  });
+
   it('aligns intraday buckets to the local clock', () => {
     expect(bucketStart(kst('2026-11-09T09:07:31'), '5', 'Asia/Seoul')).toBe(kst('2026-11-09T09:05:00'));
     expect(bucketStart(kst('2026-11-09T10:59:59'), '60', 'Asia/Seoul')).toBe(kst('2026-11-09T10:00:00'));

@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { drawingLevels, drawingOption, timeZoneOffset, type CursorMode, type Drawing, type DrawingDefinition, type DrawingLevel, type DrawingStyle, type DrawingType, type Locale } from '@funnest/charts';
+import { drawingLevels, drawingOption, localize, timeZoneOffset, type CursorMode, type Drawing, type DrawingDefinition, type DrawingLevel, type DrawingStyle, type DrawingType, type Locale } from '@funnest/charts';
 import { createPortal, Fragment, type JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { WidgetContext } from '../context.js';
@@ -51,7 +51,7 @@ function ToolIcon({ def, locale }: { def: DrawingDefinition; locale: Locale }) {
   const Builtin = BUILTIN_ICONS[def.type];
   if (Builtin) return <Builtin />;
   if (def.icon) return <SvgIcon markup={def.icon} />;
-  return <span class="fnc-tool-letter">{def.name[locale].slice(0, 1)}</span>;
+  return <span class="fnc-tool-letter">{localize(def.name, locale).slice(0, 1)}</span>;
 }
 
 /** Tools grouped by `DrawingDefinition.group`, in definition order. */
@@ -89,7 +89,7 @@ function ToolGroup({
   const [chosen, setChosen] = useState(tools[0]!.type);
   const armed = tools.find((d) => d.type === s.drawingTool);
   const current = armed ?? tools.find((d) => d.type === chosen) ?? tools[0]!;
-  const name = current.name[s.locale];
+  const name = localize(current.name, s.locale);
   const ref = useRef<HTMLDivElement>(null);
   // Beside the button in the viewport: a scrolling drawing bar can't clip it.
   // A finger opens the list as a sheet from the bottom of the screen (the corner button is too small
@@ -157,19 +157,19 @@ function ToolGroup({
 
   function list() {
     return tools.map((def, i) => {
-            const section = def.section?.[s.locale];
-            const heading = section && section !== tools[i - 1]?.section?.[s.locale];
+            const section = (def.section && localize(def.section, s.locale));
+            const heading = section && section !== (tools[i - 1]?.section && localize(tools[i - 1]!.section!, s.locale));
             // Tiles (an emoji picker): a plain board — no titles, no tooltips (the names stay for screen
             // readers); a section starts a new block under a thin line.
             if (def.tile) {
               if (tools[i - 1]?.tile && !heading) return null;
               const run: DrawingDefinition[] = [];
-              for (let j = i; j < tools.length && tools[j]!.tile && (j === i || tools[j]!.section?.[s.locale] === section); j++) run.push(tools[j]!);
+              for (let j = i; j < tools.length && tools[j]!.tile && (j === i || (tools[j]!.section && localize(tools[j]!.section!, s.locale)) === section); j++) run.push(tools[j]!);
               return (
                 <Fragment key={def.type}>
                   <div class={`fnc-tool-tiles${i > 0 ? ' is-after' : ''}`} role="group" aria-label={section ?? name}>
                     {run.map((d) => (
-                      <button class="fnc-tool-tile" role="menuitemradio" aria-checked={d.type === current.type} aria-label={d.name[s.locale]} onClick={() => pick(d)}>
+                      <button class="fnc-tool-tile" role="menuitemradio" aria-checked={d.type === current.type} aria-label={localize(d.name, s.locale)} onClick={() => pick(d)}>
                         <ToolIcon def={d} locale={s.locale} />
                       </button>
                     ))}
@@ -187,12 +187,12 @@ function ToolGroup({
                 <div class="fnc-tool-row">
                   <button class="fnc-menu-item" role="menuitemradio" aria-checked={def.type === current.type} onClick={() => pick(def)}>
                     <ToolIcon def={def} locale={s.locale} />
-                    <span>{def.name[s.locale]}</span>
+                    <span>{localize(def.name, s.locale)}</span>
                   </button>
                   <button
                     class="fnc-tool-fav"
                     aria-pressed={s.favoriteTools.includes(def.type)}
-                    aria-label={`${s.favoriteTools.includes(def.type) ? t.unfavoriteTool : t.favoriteTool}: ${def.name[s.locale]}`}
+                    aria-label={`${s.favoriteTools.includes(def.type) ? t.unfavoriteTool : t.favoriteTool}: ${localize(def.name, s.locale)}`}
                     data-tip={s.favoriteTools.includes(def.type) ? t.unfavoriteTool : t.favoriteTool}
                     onClick={() => ctx.toggleFavoriteTool(def.type)}
                   >
@@ -499,9 +499,9 @@ function FavoritesGroup({
                 }}
               >
                 <ToolIcon def={def} locale={s.locale} />
-                <span>{def.name[s.locale]}</span>
+                <span>{localize(def.name, s.locale)}</span>
               </button>
-              <button class="fnc-tool-fav" aria-pressed={true} aria-label={`${t.unfavoriteTool}: ${def.name[s.locale]}`} data-tip={t.unfavoriteTool} onClick={() => ctx.toggleFavoriteTool(def.type)}>
+              <button class="fnc-tool-fav" aria-pressed={true} aria-label={`${t.unfavoriteTool}: ${localize(def.name, s.locale)}`} data-tip={t.unfavoriteTool} onClick={() => ctx.toggleFavoriteTool(def.type)}>
                 <StarIcon filled />
               </button>
             </div>
@@ -612,8 +612,8 @@ function FavoritesBar({
         <button
           key={def.type}
           class="fnc-btn"
-          data-tip={def.name[s.locale]}
-          aria-label={def.name[s.locale]}
+          data-tip={localize(def.name, s.locale)}
+          aria-label={localize(def.name, s.locale)}
           aria-pressed={s.drawingTool === def.type}
           onClick={() => onPick(s.drawingTool === def.type ? null : def.type)}
         >
@@ -1140,8 +1140,8 @@ export function SelectionBar({ ctx }: { ctx: WidgetContext }) {
         const c = slotColor(slot.key, slot.color);
         return (
           <div class="fnc-menu-item fnc-part">
-            <ColorPicker class="fnc-swatch" style={{ background: c }} value={c} label={`${slot.name[s.locale]} ${t.color}`} t={t} onPick={(color) => setStyle({ colors: { ...style.colors, [slot.key]: color } })} />
-            <span>{slot.name[s.locale]}</span>
+            <ColorPicker class="fnc-swatch" style={{ background: c }} value={c} label={`${localize(slot.name, s.locale)} ${t.color}`} t={t} onPick={(color) => setStyle({ colors: { ...style.colors, [slot.key]: color } })} />
+            <span>{localize(slot.name, s.locale)}</span>
           </div>
         );
       })}
@@ -1167,23 +1167,23 @@ export function SelectionBar({ ctx }: { ctx: WidgetContext }) {
           return (
             <label class="fnc-menu-item fnc-option-row">
               <input type="checkbox" checked={value === true} onChange={(e) => set((e.target as HTMLInputElement).checked)} />
-              <span>{o.label[s.locale]}</span>
+              <span>{localize(o.label, s.locale)}</span>
             </label>
           );
         if (o.kind === 'choice')
           return (
             <label class="fnc-option-row fnc-option-field">
-              <span>{o.label[s.locale]}</span>
+              <span>{localize(o.label, s.locale)}</span>
               <select class="fnc-select" value={String(value)} onChange={(e) => set((e.target as HTMLSelectElement).value)}>
                 {o.choices?.map((c) => (
-                  <option value={c.value}>{c.label[s.locale]}</option>
+                  <option value={c.value}>{localize(c.label, s.locale)}</option>
                 ))}
               </select>
             </label>
           );
         return (
           <label class="fnc-option-row fnc-option-field" key={`${o.key}:${String(value)}`}>
-            <span>{o.label[s.locale]}</span>
+            <span>{localize(o.label, s.locale)}</span>
             <input
               class="fnc-input fnc-option-number"
               type="number"

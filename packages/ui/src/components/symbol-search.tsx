@@ -1,5 +1,7 @@
 /** @jsxImportSource preact */
-import { formatPrice, type SymbolInfo, type SymbolSearchResult } from '@funnest/charts';
+import { formatPrice, intlLocale, localize, type Locale, type Localized, type SymbolInfo, type SymbolSearchResult } from '@funnest/charts';
+
+const localizeMaybe = (text: Localized | undefined, locale: Locale) => (text ? localize(text, locale) : undefined);
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { WidgetContext } from '../context.js';
@@ -203,7 +205,7 @@ export function SymbolSearch({ ctx }: { ctx: WidgetContext }) {
   }
   const rows = [...recentRows, ...resultRows];
   const shownRows = resultRows.length > limit ? resultRows.slice(0, limit) : resultRows;
-  const exchangeLabel = (name: string) => ctx.searchExchanges.find((e) => e.name === name)?.label?.[locale] ?? name;
+  const exchangeLabel = (name: string) => localizeMaybe(ctx.searchExchanges.find((e) => e.name === name)?.label, locale) ?? name;
 
   useEffect(() => setActive(0), [query, category, exchange, view, results]);
   useEffect(() => {
@@ -299,7 +301,7 @@ export function SymbolSearch({ ctx }: { ctx: WidgetContext }) {
           </span>
           <span class="fnc-sr-meta">
             <Highlight text={displayCode(info.symbol)} query={query} /> · {info.exchange}
-            {cat && ` · ${cat.label[locale]}`}
+            {cat && ` · ${localize(cat.label, locale)}`}
           </span>
         </span>
         {(info.sparkline || ctx.datafeed.getSparkline) && <LazySparkline key={info.symbol} ctx={ctx} info={info} up={up} />}
@@ -376,7 +378,7 @@ export function SymbolSearch({ ctx }: { ctx: WidgetContext }) {
         <div class="fnc-tabs" role="tablist">
           {ctx.searchCategories.map((c) => (
             <button class="fnc-tab" role="tab" aria-selected={c.id === category} onClick={() => setCategory(c.id)}>
-              {c.label[locale]}
+              {localize(c.label, locale)}
             </button>
           ))}
         </div>
@@ -389,7 +391,7 @@ export function SymbolSearch({ ctx }: { ctx: WidgetContext }) {
             {exchanges.length > 0 && <div class="fnc-sr-side-title">{t.exchanges}</div>}
             {exchanges.map((x) =>
               sideItem(
-                x.label?.[locale] ?? x.name,
+                localizeMaybe(x.label, locale) ?? x.name,
                 exchange === x.name,
                 () => (setView({ kind: 'all' }), setExchange(exchange === x.name ? null : x.name)),
                 <em>{x.count ?? (pending ? '' : 0)}</em>,
@@ -419,7 +421,7 @@ export function SymbolSearch({ ctx }: { ctx: WidgetContext }) {
                     <Fragment key={info.symbol}>
                       {row(info, recentRows.length + i, false)}
                       <button class="fnc-sr-more" onClick={() => (setView({ kind: 'all' }), setExchange(m.exchange))}>
-                        {t.showAllIn.replace('{exchange}', exchangeLabel(m.exchange)).replace('{n}', m.count.toLocaleString(locale === 'ko' ? 'ko-KR' : 'en-US'))}
+                        {t.showAllIn.replace('{exchange}', exchangeLabel(m.exchange)).replace('{n}', m.count.toLocaleString(intlLocale(locale)))}
                       </button>
                     </Fragment>
                   ) : (

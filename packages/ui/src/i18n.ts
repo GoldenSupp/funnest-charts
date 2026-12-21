@@ -1,4 +1,4 @@
-import type { Locale } from '@funnest/charts';
+import type { BuiltinLocale, Locale } from '@funnest/charts';
 
 export const STRINGS = {
   ko: {
@@ -853,20 +853,22 @@ export const STRINGS = {
     unitMonths: 'months',
     intervalCustom: 'Custom intervals',
   },
-} satisfies Record<Locale, Record<string, string>>;
+} satisfies Record<BuiltinLocale, Record<string, string>>;
 
 export type Strings = (typeof STRINGS)['ko'];
 
-const merged = new WeakMap<Partial<Strings>, Partial<Record<Locale, Strings>>>();
+const merged = new WeakMap<Partial<Strings>, Partial<Record<string, Strings>>>();
+/** The built-in words for a locale: Korean for 'ko' (and 'ko-KR'), English for every other language. */
+const builtin = (locale: Locale): Strings => (/^ko\b/i.test(locale) ? STRINGS.ko : STRINGS.en);
 /**
  * The widget's words: the built-in ones for its locale with the app's `strings` on top (a few
  * replaced, or every one for a language of your own).
  */
 export function stringsOf(s: { locale: Locale; strings?: Partial<Strings> | undefined }): Strings {
-  if (!s.strings) return STRINGS[s.locale];
+  if (!s.strings) return builtin(s.locale);
   let byLocale = merged.get(s.strings);
   if (!byLocale) merged.set(s.strings, (byLocale = {}));
-  return (byLocale[s.locale] ??= { ...STRINGS[s.locale], ...s.strings } as Strings);
+  return (byLocale[s.locale] ??= { ...builtin(s.locale), ...s.strings } as Strings);
 }
 
 export { resolutionLabel } from '@funnest/charts';

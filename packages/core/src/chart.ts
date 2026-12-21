@@ -1,5 +1,6 @@
 import { derivedBase, withDerivedResolutions } from './datafeed/derived.js';
 import { Emitter } from './events.js';
+import { chartStrings, intlLocale } from './i18n.js';
 import { timeZoneOffset } from './realtime.js';
 import { Interaction, type HitRegion, type InteractionHost } from './interaction.js';
 import { BarStore } from './model/bar-store.js';
@@ -51,7 +52,6 @@ import {
   layoutLegend,
   LEGEND_LEFT,
   LEGEND_RIGHT_CLEARANCE,
-  LEGEND_STRINGS,
   LEGEND_TOP,
   paintLegend,
   type LegendGroup,
@@ -353,21 +353,12 @@ function shade(color: string): string {
   return `rgb(${v.join(', ')})`;
 }
 
-const LABELS: Record<Locale, { high: string; low: string; replay: string }> = {
-  ko: { high: '최고', low: '최저', replay: '리플레이' },
-  en: { high: 'High', low: 'Low', replay: 'Replay' },
-};
 /** 가격 변동 애니메이션: how long a new price takes to slide in. */
 const PRICE_TWEEN_MS = 260;
 /** 가격 축 애니메이션: each frame the axis covers 1 - e^(-dt / this) of the way left. */
 const AXIS_TWEEN_TAU = 70;
 /** 로드 시 그리기 효과: how long the series takes to draw in. */
 const REVEAL_MS = 750;
-
-const TRADING_LABELS: Record<Locale, TradingLabels> = {
-  ko: { buy: '매수', sell: '매도', position: '평균단가', alert: '알림' },
-  en: { buy: 'Buy', sell: 'Sell', position: 'Avg', alert: 'Alert' },
-};
 
 const HIT_TOLERANCE = { mouse: 5, touch: 14 };
 /** A drag this far up or down (more than sideways) frees a pane below the candles from 자동 맞춤. */
@@ -420,10 +411,6 @@ function firstFinite(values: Float64Array, from: number): number {
   return Number.NaN;
 }
 
-const TOOLTIP_LABELS: Record<Locale, { buy: string; sell: string; liquidation: string; fills: (n: number) => string; price: string; avg: string; qty: string }> = {
-  ko: { buy: '매수', sell: '매도', liquidation: '청산', fills: (n) => `${n}건`, price: '체결가', avg: '평균가', qty: '수량' },
-  en: { buy: 'Buy', sell: 'Sell', liquidation: 'Liquidation', fills: (n) => `${n} fills`, price: 'Price', avg: 'Avg', qty: 'Qty' },
-};
 
 /**
  * Keeps the requested resolution when the symbol supports it; otherwise picks the closest
@@ -613,6 +600,8 @@ export class Chart {
   private revealStart: number | null = null;
   /** Something above is still moving: paint again next frame. */
   private animating = false;
+  /** When the last live tick came (performance.now): ticks faster than PRICE_TWEEN_MS don't slide. */
+  private lastTickAt = -Infinity;
   /** Pane height weights the user set by dragging borders (unset panes use PANE_WEIGHT). */
   private readonly paneWeights = new Map<PaneId, number>();
   private paneWeightTotal = 1;
@@ -759,6 +748,14 @@ export class Chart {
       return;
     }
     const now = this.win.performance.now();
+    // Ticks closer together than the slide (a busy market): no slide — it would never finish, and the
+    // whole chart would redraw every frame for it. The price steps with each tick instead.
+    const fast = now - this.lastTickAt < PRICE_TWEEN_MS;
+    this.lastTickAt = now;
+    if (fast) {
+      this.priceTween = null;
+      return;
+    }
     // A new bar starts from its open; the same bar from wherever its close is drawn right now.
     const from = appended ? bar.open : (this.shownClose(now) ?? before.close);
     this.priceTween = from === bar.close ? null : { time: bar.time, from, to: bar.close, start: now };
@@ -1320,7 +1317,7 @@ export class Chart {
     const pal = this.resolvePalette();
     const family = this.colors.fontFamily(this.theme.fontFamily);
     const measure = canvasMeasure(ctx, family);
-    const words = LEGEND_STRINGS[this.locale];
+    const words = chartStrings(this.locale).legend;
     const bars = this.store.bars;
     const last = bars.length - 1;
     const bar = bars[last];
@@ -2698,12 +2695,11 @@ export class Chart {
   private closeDate(time: number, timeZone: string): string {
     const key = `${timeZone}|${this.locale}`;
     if (this.closeDateFormat?.key !== key) {
-      const en = this.locale === 'en';
-      this.closeDateFormat = { key, format: new Intl.DateTimeFormat(en ? 'en-US' : 'ko-KR', { timeZone, month: en ? 'short' : 'numeric', day: 'numeric', weekday: 'short' }) };
+      this.closeDateFormat = { key, format: new Intl.DateTimeFormat(intlLocale(this.locale), { timeZone, month: chartStrings(this.locale).closeDateMonth, day: 'numeric', weekday: 'short' }) };
     }
     const parts = this.closeDateFormat.format.formatToParts(time);
     const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-    return this.locale === 'en' ? `${part('month')} ${part('day')} (${part('weekday')})` : `${part('month')}. ${part('day')}. (${part('weekday')})`;
+    return chartStrings(this.locale).closeDate({ month: part('month'), day: part('day'), weekday: part('weekday') });
   }
 
   get sessionLineColors(): { open: string; close: string } {
@@ -2916,7 +2912,7 @@ export class Chart {
       formatVolume: (v) => formatCompact(v, this.locale),
       color: (v) => resolveIndicatorColor(v, frame.palette.up, frame.palette.down, (c) => this.colors.color(c)),
       formatCrosshairTime: (t) => this.formatter.crosshairLabel(t, this.isIntraday(), this.subMinute()),
-      labels: LABELS[this.locale],
+      labels: (({ high, low, replay }) => ({ high, low, replay }))(chartStrings(this.locale)),
       chartType: this.chartType,
       footprints: this.chartType === 'footprint' ? this.footprints : undefined,
       replaySelecting: this.replaySelecting,
@@ -2929,7 +2925,7 @@ export class Chart {
         overlays: this.overlays,
         drawings: this.drawings,
         trading: this.trading,
-        tradingLabels: TRADING_LABELS[this.locale],
+        tradingLabels: chartStrings(this.locale).trading,
         barIndexAt: (time) => this.store.indexAtOrBefore(time),
       },
     };
@@ -3003,7 +2999,7 @@ export class Chart {
     const s = this.settingsValue;
     const info = this.symbol;
     const title = s.symbolWatermark && info ? [info.name || info.symbol, this.resolution ? resolutionLabel(this.resolution, this.locale) : ''].filter(Boolean).join(' · ') : '';
-    const replay = s.replayWatermark && this.replayState ? LABELS[this.locale].replay : '';
+    const replay = s.replayWatermark && this.replayState ? chartStrings(this.locale).replay : '';
     return title || replay ? { title, replay } : null;
   }
 
@@ -3495,8 +3491,8 @@ export class Chart {
   private extendedPriceFrame(): Frame['extendedPrice'] {
     const ext = this.latestQuote?.extended;
     if (!ext || !this.settingsValue.extendedPriceLine || !(ext.price > 0)) return null;
-    const en = this.locale === 'en';
-    return { price: ext.price, session: ext.session, label: ext.session === 'pre' ? (en ? 'Pre-market' : '프리마켓') : en ? 'After-hours' : '애프터마켓' };
+    const words = chartStrings(this.locale);
+    return { price: ext.price, session: ext.session, label: ext.session === 'pre' ? words.preMarket : words.afterHours };
   }
 
   /** Intraday bars outside the regular session, when the symbol's bars include extended hours: x ranges to shade. */
@@ -3981,7 +3977,7 @@ export class Chart {
   private executionTooltip(): Tooltip | null {
     const g = this.tooltipKey ? this.trading.executionGroup(this.tooltipKey) : undefined;
     if (!g) return null;
-    const t = TOOLTIP_LABELS[this.locale];
+    const t = chartStrings(this.locale).tooltip;
     const side = g.kind === 'liquidation' ? t.liquidation : g.side === 'buy' ? t.buy : t.sell;
     const lines = [
       g.count > 1 ? `${side} ${t.fills(g.count)}` : side,

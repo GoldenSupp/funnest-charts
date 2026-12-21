@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { intlLocale } from '@funnest/charts';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { WidgetContext } from '../context.js';
 import { stringsOf } from '../i18n.js';
@@ -43,7 +44,7 @@ export function GoToDateDialog({ ctx }: { ctx: WidgetContext }) {
 
   const picked = parseYmd(text);
   const valid = Number.isFinite(picked) && picked <= today;
-  const locale = s.locale === 'en' ? 'en-US' : 'ko-KR';
+  const locale = intlLocale(s.locale);
   const title = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(Date.UTC(month.y, month.m, 1));
   const weekdays = useMemo(() => {
     const f = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });

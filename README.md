@@ -157,6 +157,17 @@ import { STRINGS } from '@funnest/charts-ui';
 <FnChart datafeed={myDatafeed} symbol="AAPL" locale="en" strings={{ addIndicator: 'Add study' }} />
 ```
 
+Any other language code works too (`locale="ja"`): dates and numbers come from Intl in that language, and every word you haven't translated stays English.
+The canvas has its own few words (axis dates, interval names, High / Low, trade marks); add them with `registerChartStrings`:
+
+```ts
+import { registerChartStrings } from '@funnest/charts';
+
+registerChartStrings('ja', { high: '高値', low: '安値', weekdays: ['日', '月', '火', '水', '木', '金', '土'], interval: { hours: (n) => `${n}時間` } });
+```
+
+Indicator and drawing names are `{ en, ko, … }` objects: add your language's key to your own definitions, and read one with `localize(def.name, locale)`.
+
 ## Logo badge (required attribution)
 
 The trading chart shows a small Funnest logo in its bottom-left corner, linking to [charts.funnest.xyz](https://charts.funnest.xyz/).\

@@ -9,6 +9,7 @@ import {
   type Locale,
   type PriceSource,
   type SeriesStyle,
+  localize,
 } from '@funnest/charts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -82,8 +83,8 @@ function IndicatorOnPicker({ ctx, on }: { ctx: WidgetContext; on: string }) {
             }}
           >
             <span class="fnc-sr-main">
-              <span class="fnc-sr-name">{def.name[locale]}</span>
-              <span class="fnc-sr-meta">{def.description[locale]}</span>
+              <span class="fnc-sr-name">{localize(def.name, locale)}</span>
+              <span class="fnc-sr-meta">{localize(def.description, locale)}</span>
             </span>
           </button>
         ))}
@@ -104,7 +105,7 @@ function IndicatorPicker({ ctx }: { ctx: WidgetContext }) {
   const all = ctx.chart.indicatorDefinitions().filter((d) => !d.hidden);
   const q = query.trim().toLowerCase();
   const matches = (d: IndicatorDefinition) =>
-    !q || [d.type, d.name.ko, d.name.en, d.description[locale]].some((s) => s.toLowerCase().includes(q));
+    !q || [d.type, ...Object.values(d.name), localize(d.description, locale)].some((s) => s?.toLowerCase().includes(q));
   // Volume is a chart setting, not an indicator: once hidden (× on its pane), it comes back from
   // here, first under 아래 영역에 표시.
   const volumeHidden = !ctx.chart.settings.volume && (!q || [t.settingVolume, t.volume, 'volume'].some((s) => s.toLowerCase().includes(q)));
@@ -150,8 +151,8 @@ function IndicatorPicker({ ctx }: { ctx: WidgetContext }) {
               return (
                 <button class="fnc-sr-row" onClick={() => add(type)}>
                   <span class="fnc-sr-main">
-                    <span class="fnc-sr-name">{def.name[locale]}</span>
-                    <span class="fnc-sr-meta">{def.description[locale]}</span>
+                    <span class="fnc-sr-name">{localize(def.name, locale)}</span>
+                    <span class="fnc-sr-meta">{localize(def.description, locale)}</span>
                   </span>
                 </button>
               );

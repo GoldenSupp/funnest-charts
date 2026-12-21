@@ -1,4 +1,4 @@
-import type { Locale } from './model/time-format.js';
+import { chartStrings, type Locale } from './i18n.js';
 import type { Resolution } from './types.js';
 
 const MINUTE = 60_000;
@@ -47,30 +47,30 @@ export function isIntradayResolution(resolution: Resolution): boolean {
  */
 /** What the legend says for prices `minutes` behind the exchange: '10분 지연' / '10 min delayed'. */
 export function delayLabel(minutes: number, locale: Locale): string {
-  return locale === 'ko' ? `${minutes}분 지연` : `${minutes} min delayed`;
+  return chartStrings(locale).delayed(minutes);
 }
 
 export function resolutionLabel(resolution: Resolution, locale: Locale, form: 'short' | 'long' = 'short'): string {
   const ticks = tickCount(resolution);
-  if (ticks !== null) return locale === 'ko' ? `${ticks}틱` : `${ticks}T`;
+  const words = chartStrings(locale).interval;
+  if (ticks !== null) return words.ticks(ticks);
   const match = /^(\d*)([SDWM]?)$/i.exec(resolution.trim());
   if (!match) return resolution;
   const n = match[1] ? Number(match[1]) : 1;
   const unit = (match[2] ?? '').toUpperCase();
-  const ko = locale === 'ko';
   const long = form === 'long';
   switch (unit) {
     case 'S':
-      return ko ? `${n}초` : `${n}s`;
+      return words.seconds(n);
     case 'D':
-      return ko ? (n === 1 && !long ? '일' : `${n}일`) : `${n}D`;
+      return words.days(n, long);
     case 'W':
-      return ko ? (n === 1 && !long ? '주' : `${n}주`) : `${n}W`;
+      return words.weeks(n, long);
     case 'M':
-      if (n % 12 === 0) return ko ? `${n / 12}년` : `${n / 12}Y`;
-      return ko ? (n === 1 && !long ? '월' : `${n}개월`) : `${n}M`;
+      if (n % 12 === 0) return words.years(n / 12);
+      return words.months(n, long);
     default:
-      if (n >= 60 && n % 60 === 0) return ko ? `${n / 60}시간` : `${n / 60}h`;
-      return ko ? `${n}분` : `${n}m`;
+      if (n >= 60 && n % 60 === 0) return words.hours(n / 60);
+      return words.minutes(n);
   }
 }

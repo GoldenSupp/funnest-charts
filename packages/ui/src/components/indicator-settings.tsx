@@ -15,6 +15,7 @@ import {
   type Locale,
   type PriceSource,
   type SeriesStyle,
+  localize,
 } from '@funnest/charts';
 import { useState } from 'preact/hooks';
 import type { WidgetContext } from '../context.js';
@@ -119,7 +120,7 @@ function SourceSelect({ value, locale, label, onChange }: { value: PriceSource; 
   return (
     <select class="fnc-select fnc-select-source" value={value} aria-label={label} onChange={(e) => onChange(e.currentTarget.value as PriceSource)}>
       {PRICE_SOURCES.map((s) => (
-        <option value={s.value}>{s.label[locale]}</option>
+        <option value={s.value}>{localize(s.label, locale)}</option>
       ))}
     </select>
   );
@@ -275,7 +276,7 @@ export function IndicatorSettings({ ctx, id, Dialog }: { ctx: WidgetContext; id:
   const styleLabel = (s: LineStyle) => ({ solid: t.lineSolid, dashed: t.lineDashed, dotted: t.lineDotted })[s];
 
   return (
-    <Dialog title={def.name[locale]} onClose={close} wide>
+    <Dialog title={localize(def.name, locale)} onClose={close} wide>
       <div class="fnc-tabs fnc-settings-tabs" role="tablist">
         {(
           [
@@ -338,11 +339,11 @@ export function IndicatorSettings({ ctx, id, Dialog }: { ctx: WidgetContext; id:
                 .filter((spec) => !(onIndicator && spec.kind === 'source'))
                 .map((spec) => (
                   <div class="fnc-row">
-                    <span class="fnc-row-label fnc-row-label-wide">{spec.label[locale]}</span>
+                    <span class="fnc-row-label fnc-row-label-wide">{localize(spec.label, locale)}</span>
                     {spec.kind === 'source' ? (
-                      <SourceSelect value={(values[spec.key] as PriceSource) ?? 'close'} locale={locale} label={spec.label[locale]} onChange={(v) => setValues({ ...values, [spec.key]: v })} />
+                      <SourceSelect value={(values[spec.key] as PriceSource) ?? 'close'} locale={locale} label={localize(spec.label, locale)} onChange={(v) => setValues({ ...values, [spec.key]: v })} />
                     ) : (
-                      <input class="fnc-input" inputMode="decimal" value={values[spec.key] ?? ''} aria-label={spec.label[locale]} onInput={(e) => setValues({ ...values, [spec.key]: e.currentTarget.value })} />
+                      <input class="fnc-input" inputMode="decimal" value={values[spec.key] ?? ''} aria-label={localize(spec.label, locale)} onInput={(e) => setValues({ ...values, [spec.key]: e.currentTarget.value })} />
                     )}
                   </div>
                 ))
