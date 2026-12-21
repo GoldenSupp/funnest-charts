@@ -39,6 +39,8 @@ export interface UiState {
   chartType: ChartType;
   drawingTool: DrawingType | null;
   selection: Drawing | null;
+  /** The indicator selected by a click on its line (Chart.selectedIndicator): its legend row is highlighted. */
+  selectedIndicator: string | null;
   drawingCount: number;
   /** Every drawing of this pane is locked (the drawing bar's lock-all shows as pressed). */
   drawingsLocked: boolean;

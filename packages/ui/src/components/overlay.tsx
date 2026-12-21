@@ -160,14 +160,14 @@ function useRowTouch(onLong: (() => void) | undefined) {
 }
 
 /** `values`: show its numbers (시·고·저·종 값 'crosshair': only while the crosshair is on the chart). */
-function IndicatorItem({ ctx, item, values = true }: { ctx: WidgetContext; item: IndicatorLegendItem; values?: boolean }) {
+function IndicatorItem({ ctx, item, values = true, selected = false }: { ctx: WidgetContext; item: IndicatorLegendItem; values?: boolean; selected?: boolean }) {
   const t = stringsOf(ctx.store.get());
   const settings = () => ctx.store.set({ dialog: { kind: 'indicatorSettings', id: item.id } });
   const touch = useRowTouch(settings);
   return (
     <div
       {...touch.props}
-      class={`${item.visible && !item.offInterval ? 'fnc-ind' : 'fnc-ind fnc-ind-hidden'}${touch.shown ? ' is-touched' : ''}`}
+      class={`${item.visible && !item.offInterval ? 'fnc-ind' : 'fnc-ind fnc-ind-hidden'}${touch.shown ? ' is-touched' : ''}${selected ? ' is-selected' : ''}`}
       role="button"
       tabIndex={0}
       aria-label={`${item.title} ${t.indicatorSettings}`}
@@ -502,7 +502,10 @@ function Legend({ ctx }: { ctx: WidgetContext }) {
               </button>
             </div>
           ))}
-        {!collapsed && overlayItems.map((item) => <IndicatorItem ctx={ctx} item={item} values={showValues} />)}
+        {/* Collapsed, the one selected on the chart still shows (its buttons with it). */}
+        {overlayItems
+          .filter((item) => !collapsed || item.id === s.selectedIndicator)
+          .map((item) => <IndicatorItem ctx={ctx} item={item} values={showValues} selected={item.id === s.selectedIndicator} />)}
         {!collapsed && s.legendItems.map((item) => <AppItem ctx={ctx} item={item} />)}
         {/* Collapse (an up arrow) at the end of the list; collapsed, a small bar brings it back. */}
         {overlayItems.length + s.legendItems.length > 0 &&
@@ -525,9 +528,9 @@ function Legend({ ctx }: { ctx: WidgetContext }) {
         ({ pane, item, kids }) =>
           item && (
             <div class={tracking.current ? 'fnc-legend fnc-pane-legend is-tracking' : 'fnc-legend fnc-pane-legend'} style={{ top: `${pane.top + 4}px` }}>
-              <IndicatorItem ctx={ctx} item={item} values={showValues} />
+              <IndicatorItem ctx={ctx} item={item} values={showValues} selected={item.id === s.selectedIndicator} />
               {kids.map((kid) => (
-                <IndicatorItem ctx={ctx} item={kid} values={showValues} />
+                <IndicatorItem ctx={ctx} item={kid} values={showValues} selected={kid.id === s.selectedIndicator} />
               ))}
             </div>
           ),

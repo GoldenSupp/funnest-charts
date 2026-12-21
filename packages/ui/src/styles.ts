@@ -340,11 +340,15 @@ const CSS = /* css */ `
 .fnc-ind-btn:hover { background: var(--fnc-surface); color: var(--fnc-text); }
 .fnc-ind { cursor: pointer; }
 .fnc-ind:hover .fnc-ind-title { color: var(--fnc-text); }
+/* Selected by a click on its line (Chart.selectedIndicator): a ring around the row, its buttons out. */
+.fnc-ind.is-selected { background: color-mix(in srgb, var(--fnc-bg) 88%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fnc-accent) 55%, transparent); padding-right: 2px; }
+.fnc-ind.is-selected .fnc-ind-title { color: var(--fnc-text); }
+.fnc-ind.is-selected .fnc-ind-actions { opacity: 1; }
 /* Touch (no hover): the row's buttons come out when the row is tapped (useRowTouch); a long press
    opens its settings. No text selection or callout from that press. */
 @media (hover: none) {
   .fnc-ind-actions { display: none; }
-  .fnc-ind.is-touched .fnc-ind-actions { display: inline-flex; opacity: 1; }
+  .fnc-ind.is-touched .fnc-ind-actions, .fnc-ind.is-selected .fnc-ind-actions { display: inline-flex; opacity: 1; }
   .fnc-ind.is-touched { background: color-mix(in srgb, var(--fnc-bg) 88%, transparent); box-shadow: 0 0 0 1px var(--fnc-border); padding-right: 2px; }
   .fnc-ind { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 }

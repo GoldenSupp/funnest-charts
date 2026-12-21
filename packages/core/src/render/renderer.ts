@@ -13,6 +13,7 @@ import type { AxisBadge, ChartOverlay, PaneCoords, TimeAxisBadge } from '../obje
 import type { IndicatorOutput } from '../indicators/definitions.js';
 import type { ChartSettings } from '../settings.js';
 import { barColorOf, drawIndicator, drawIndicatorBackgrounds, drawIndicatorTables } from './indicator-draw.js';
+import type { IndicatorHits } from './indicator-hit.js';
 
 /**
  * candles · hollow (속 빈 캔들: hollow when it closed above its open, colored by the close against
@@ -88,6 +89,8 @@ export interface Frame {
   settings: ChartSettings;
   /** Indicators drawn over the candles. */
   overlays: IndicatorOutput[];
+  /** The indicator id of each of `overlays` (null: not one that can be clicked, e.g. a compared symbol). */
+  overlayIds?: (string | null)[];
   palette: Palette;
   font: string;
   radius: number;
@@ -164,6 +167,11 @@ export interface RenderModel {
   footprints?: ReadonlyMap<number, Footprint> | undefined;
   /** Replay start picking: the area right of the crosshair is shaded. */
   replaySelecting?: boolean;
+  /**
+   * Clicking indicators: where each was drawn is recorded into `hits` (main pass), and the
+   * selected one shows handles (overlay pass). `kidsOf`: indicators drawn inside a pane indicator.
+   */
+  indicators?: { hits: IndicatorHits; kidsOf(id: string): readonly string[]; selected: string | null };
   objects: {
     coords: PaneCoords;
     /** Panes below the candles with drawings on them, and their coordinates (pixels from the pane's top). */
@@ -673,6 +681,14 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
   const main = f.panes[0]!;
   // Anywhere among the lower panes: the user can move it below indicators.
   const volume = f.panes.find((x) => x.kind === 'volume');
+  const ind = m.indicators;
+  ind?.hits.clear();
+  /** The hit recorder for indicator `id` (none for what can't be clicked). */
+  const hitsFor = (id: string | null | undefined) => {
+    if (!ind || !id) return undefined;
+    ind.hits.begin(id, ind.kidsOf(id));
+    return ind.hits;
+  };
 
   if (pal.backgroundBottom) {
     const g = ctx.createLinearGradient(0, 0, 0, f.height);
@@ -784,9 +800,9 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
     else if (m.chartType === 'bars') drawOhlcBars(ctx, layer.dpr, m, main);
     else if (m.chartType === 'baseline') drawBaseline(ctx, m, main);
     else drawLineSeries(ctx, m, main, m.chartType === 'area', m.chartType === 'step');
-    for (const overlay of f.overlays) drawIndicator(ctx, p, m, main, overlay);
+    f.overlays.forEach((overlay, i) => drawIndicator(ctx, p, m, main, overlay, hitsFor(f.overlayIds?.[i])));
     if (f.settings.highLowMarkers) drawHighLow(p, m, main);
-    for (const overlay of f.overlays) drawIndicatorTables(ctx, p, m, main, overlay);
+    f.overlays.forEach((overlay, i) => drawIndicatorTables(ctx, p, m, main, overlay, hitsFor(f.overlayIds?.[i])));
     // Own scales ('left'): their labels along the left edge, in the indicator's color, stacked
     // inward one column per scale.
     if (f.ownScales?.length) {
@@ -827,8 +843,8 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
     ctx.rect(0, pane.top, seriesWidth, pane.height);
     ctx.clip();
     drawIndicatorBackgrounds(ctx, p, m, pane, pane.indicator);
-    drawIndicator(ctx, p, m, pane, pane.indicator);
-    drawIndicatorTables(ctx, p, m, pane, pane.indicator);
+    drawIndicator(ctx, p, m, pane, pane.indicator, hitsFor(pane.id));
+    drawIndicatorTables(ctx, p, m, pane, pane.indicator, hitsFor(pane.id));
     ctx.restore();
   }
 
@@ -1078,6 +1094,7 @@ export function drawOverlay(layer: CanvasLayer, m: RenderModel, ch: CrosshairInf
   const f = m.frame;
   const pal = f.palette;
   ctx.font = f.font;
+  if (m.indicators?.selected) drawIndicatorHandles(ctx, f, m.indicators.hits.handles(m.indicators.selected));
   if (tooltip) drawTooltip(p, f, tooltip);
   if (!ch) return;
 
@@ -1123,6 +1140,28 @@ export function drawOverlay(layer: CanvasLayer, m: RenderModel, ch: CrosshairInf
 
   // Time badge on the time axis
   drawTimeBadge(p, f, m.formatCrosshairTime(ch.time), ch.x);
+}
+
+/**
+ * The selected indicator's handles (TradingView's): small squares on its lines and box corners,
+ * filled with the background and outlined in the line's color. Within the plot only.
+ */
+function drawIndicatorHandles(ctx: CanvasRenderingContext2D, f: Frame, handles: { x: number; y: number; color: string }[]): void {
+  if (!handles.length) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, f.plotWidth, f.panesHeight);
+  ctx.clip();
+  ctx.lineWidth = 1.5;
+  const half = 3;
+  for (const h of handles) {
+    if (h.x < -half || h.x > f.plotWidth + half || h.y < -half || h.y > f.panesHeight + half) continue;
+    ctx.fillStyle = f.palette.background;
+    ctx.strokeStyle = h.color;
+    ctx.fillRect(h.x - half, h.y - half, half * 2, half * 2);
+    ctx.strokeRect(h.x - half, h.y - half, half * 2, half * 2);
+  }
+  ctx.restore();
 }
 
 /** Horizontal line, touch dot and price-axis badge of a pointer crosshair. */

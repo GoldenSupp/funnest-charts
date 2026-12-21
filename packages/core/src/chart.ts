@@ -12,6 +12,7 @@ import { DEFAULT_TIME_SCALE_OPTIONS, TimeScale, type IndexRange, type TimeScaleO
 import { decimalsOf, formatCompact, formatPrice, resolveTickSize, roundToTick } from './price.js';
 import type { IndicatorControl, IndicatorDefinition, IndicatorOutput, IndicatorParams, IndicatorSeries, IndicatorType } from './indicators/definitions.js';
 import { graphicsRange, resolveIndicatorColor } from './render/indicator-draw.js';
+import { IndicatorHits } from './render/indicator-hit.js';
 import { hiddenOutput, IndicatorManager, indicatorRegistry, shownOnInterval, type IndicatorConfig, type IndicatorPatch, type IndicatorPlacement, type IndicatorScale, type TimeframeInput } from './indicators/manager.js';
 import { composeHigher, mapToHigher } from './indicators/timeframe.js';
 import { rescaleOutput } from './indicators/rescale.js';
@@ -180,6 +181,14 @@ export interface ChartEvents {
    * does. Not for a text drawing that isn't locked — those two clicks open its text field instead.
    */
   drawingDoubleClick: Drawing;
+  /**
+   * An indicator was selected by a click on what it draws (its line, marks, labels, a script's
+   * lines and boxes), or deselected (null): by a click elsewhere, Esc, a drawing selected, or it
+   * was removed. The widget highlights its legend row; the chart shows handles on its lines.
+   */
+  indicatorSelect: string | null;
+  /** An indicator was double-clicked (or double-tapped) on the chart: the widget opens its settings. */
+  indicatorDoubleClick: string;
   /**
    * A text drawing wants its text typed in place: just placed without text, or clicked again
    * once selected (or double-clicked). (x, y) is where to put the field, in px from the chart's
@@ -483,6 +492,9 @@ export class Chart {
   private readonly cleanups: Array<() => void> = [];
   private readonly drawings: DrawingManager;
   private readonly overlays: ChartOverlay[] = [];
+  /** Where each indicator was drawn last frame (for clicks), and the one selected by a click. */
+  private readonly indicatorHits = new IndicatorHits();
+  private selectedIndicatorId: string | null = null;
   private legendExtras: readonly LegendItem[] = [];
   private legendSeq = 0;
   private readonly trading: TradingLayer;
@@ -675,6 +687,8 @@ export class Chart {
       if (change !== 'preview') {
         // Emit a copy: listeners (e.g. UI stores) compare by reference, and drawings mutate in place.
         const d = this.drawings.selected;
+        // A drawing selected: the indicator isn't any more (one thing selected at a time).
+        if (d && this.selectedIndicatorId) this.selectIndicator(null);
         this.emitter.emit('selectionChange', d ? { ...d, points: d.points.map((p) => ({ ...p })) } : null);
       }
     }, drawingRegistry(options.drawingDefinitions));
@@ -1765,6 +1779,29 @@ export class Chart {
     this.drawings.select(id);
   }
 
+  /** The eraser cursor is on (a click on a drawing deletes it; indicators aren't selected). */
+  private erasing(): boolean {
+    return this.cursor === 'eraser' && !this.drawings.tool;
+  }
+
+  /** The indicator selected by a click on the chart (its legend row is highlighted), or null. */
+  get selectedIndicator(): string | null {
+    return this.selectedIndicatorId;
+  }
+
+  /**
+   * Selects an indicator as a click on its line does (handles on its lines, `indicatorSelect`), or
+   * none. An id not on the chart selects none. Selecting one deselects the selected drawing.
+   */
+  selectIndicator(id: string | null): void {
+    if (id !== null && !this.indicators.list.some((c) => c.id === id)) id = null;
+    if (id === this.selectedIndicatorId) return;
+    this.selectedIndicatorId = id;
+    if (id && this.drawings.selectedId) this.drawings.select(null);
+    this.emitter.emit('indicatorSelect', id);
+    this.invalidate(false);
+  }
+
   // ── Indicators ─────────────────────────────────────────────────────
 
   /** Adds an indicator (overlays draw on the candles, others get their own pane). Returns its id. */
@@ -1950,6 +1987,9 @@ export class Chart {
   }
 
   private indicatorsChanged(): void {
+    // The selected one removed or hidden: nothing is selected.
+    const selected = this.selectedIndicatorId && this.indicators.list.find((c) => c.id === this.selectedIndicatorId);
+    if (this.selectedIndicatorId && (!selected || selected.visible === false)) this.selectIndicator(null);
     this.invalidate();
     this.emitter.emit('indicatorsChange', this.getIndicators());
     this.stateChanged();
@@ -2864,6 +2904,11 @@ export class Chart {
       chartType: this.chartType,
       footprints: this.chartType === 'footprint' ? this.footprints : undefined,
       replaySelecting: this.replaySelecting,
+      indicators: {
+        hits: this.indicatorHits,
+        kidsOf: (id) => this.indicators.childrenOf(id).map((c) => c.id),
+        selected: this.selectedIndicatorId,
+      },
       // A drawing tool (or replay picking) needs the cross to aim.
       cursorMode: this.drawings.tool || this.replaySelecting ? 'cross' : this.cursor,
       pointer: this.crosshair?.source === 'mouse' ? { x: this.crosshair.x, y: this.crosshair.y } : null,
@@ -3284,6 +3329,7 @@ export class Chart {
       highLow,
       settings: this.settingsValue,
       overlays: [...overlays.map((o) => o.output), ...owned.map((o) => o.fit.output), ...compareOverlays],
+      overlayIds: [...overlays.map((o) => o.config.id), ...owned.map((o) => o.config.id), ...compareOverlays.map(() => null)],
       ...(ownScales.length ? { ownScales } : {}),
       palette: this.resolvePalette(),
       volumeMa: this.volumeMaFrame,
@@ -4048,12 +4094,22 @@ export class Chart {
         else return false;
         return true;
       },
+      indicatorAt: (x, y) => !this.erasing() && this.indicatorHits.hit(x, y, HIT_TOLERANCE.mouse) !== null,
+      indicatorDoubleClick: (x, y, touch) => {
+        const id = this.indicatorHits.hit(x, y, touch ? HIT_TOLERANCE.touch : HIT_TOLERANCE.mouse);
+        if (!id || this.erasing() || !this.emitter.has('indicatorDoubleClick')) return false;
+        this.selectIndicator(id);
+        this.emitter.emit('indicatorDoubleClick', id);
+        return true;
+      },
       drawingDoubleClick: (id) => {
         const d = this.drawings.drawings.find((x) => x.id === id);
         if (!d || this.drawings.textEditable(id)) return;
         this.emitter.emit('drawingDoubleClick', { ...d, points: d.points.map((p) => ({ ...p })) });
       },
-      plotClick: (x, y) => {
+      plotClick: (x, y, touch) => {
+        // On an indicator's line, mark, label or box: that indicator is selected; elsewhere none.
+        if (!this.erasing()) this.selectIndicator(this.indicatorHits.hit(x, y, touch ? HIT_TOLERANCE.touch : HIT_TOLERANCE.mouse));
         if (!this.emitter.has('barClick')) return;
         const bar = this.store.at(this.timeScale.xToIndex(x));
         this.emitter.emit('barClick', { x, y, time: bar?.time ?? null });
@@ -4061,7 +4117,7 @@ export class Chart {
 
       toolActive: () => (this.drawings.tool !== null || this.replaySelecting) && this.store.length > 0,
       plotCursor: () => (this.drawings.tool || this.replaySelecting ? 'crosshair' : CURSOR_CSS[this.cursor]),
-      erasing: () => this.cursor === 'eraser' && !this.drawings.tool,
+      erasing: () => this.erasing(),
       hitObject: (x, y, touch) => {
         const tolerance = touch ? HIT_TOLERANCE.touch : HIT_TOLERANCE.mouse;
         // A pane below the candles: only drawings (drawn on it).
@@ -4183,6 +4239,8 @@ export class Chart {
         else this.replayPlay();
       } else if (e.key === 'Escape' && (this.drawings.tool || this.drawings.selectedId)) {
         this.drawings.cancel();
+      } else if (e.key === 'Escape' && this.selectedIndicatorId) {
+        this.selectIndicator(null);
       } else if (e.key === 'Enter' && this.drawings.finishOpen()) {
         e.preventDefault();
       } else if (!this.keyboardShortcuts) {
@@ -4190,6 +4248,9 @@ export class Chart {
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.drawings.selectedId) {
         e.preventDefault();
         this.drawings.remove(this.drawings.selectedId);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedIndicatorId) {
+        e.preventDefault();
+        this.removeIndicator(this.selectedIndicatorId);
       } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'c' || e.key === 'C') && this.drawings.selectedId) {
         // Ctrl+C on a selected drawing copies it — unless text on the page is selected (that's copied).
         if (this.win.getSelection?.()?.toString()) return;

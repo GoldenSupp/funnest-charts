@@ -39,6 +39,38 @@ const widget = createTradingChart($('chart'), {
   ...(params.get('legend') === 'crosshair' ? { legendValues: 'crosshair' as const } : {}),
   // ?plus=1: the price axis's + (an app's "이 가격에 알림") — to see labels clear of it.
   ...(params.get('plus') ? { priceAxisActions: () => [{ label: '이 가격에 알림', onSelect: () => {} }] } : {}),
+  // A script-like indicator (lines, a box, labels from code, as a user's script draws them), added
+  // from the console: chart.addIndicator('demo-swings') — to try clicking what indicators draw.
+  indicatorDefinitions: [
+    {
+      type: 'demo-swings',
+      name: { ko: '스윙 (데모)', en: 'Swings (demo)' },
+      description: { ko: '스크립트처럼 선 · 박스 · 라벨을 그리는 예', en: 'Lines, a box and labels, as a script draws them' },
+      overlay: true,
+      hidden: true,
+      params: [],
+      defaults: {},
+      title: () => 'Swings',
+      compute: (bars) => {
+        const lines: { x1: number; y1: number; x2: number; y2: number; color: string; width: number; style: 'solid'; extend: 'none' }[] = [];
+        const labels: { bar: number; text: string; location: 'above'; color: string; style: 'box'; align: 'center'; size: 'small' }[] = [];
+        let prev: { i: number; v: number } | null = null;
+        for (let i = 20; i < bars.length; i += 20) {
+          let k = i - 20;
+          for (let j = i - 20; j < i; j++) if (bars[j]!.high > bars[k]!.high) k = j;
+          const at = { i: k, v: bars[k]!.high };
+          if (prev) lines.push({ x1: prev.i, y1: prev.v, x2: at.i, y2: at.v, color: '#F06595', width: 2, style: 'solid', extend: 'none' });
+          labels.push({ bar: k, text: 'H', location: 'above', color: '#F06595', style: 'box', align: 'center', size: 'small' });
+          prev = at;
+        }
+        const last = bars.slice(-30);
+        const boxes = last.length
+          ? [{ left: bars.length - 30, right: bars.length - 1, top: Math.max(...last.map((b) => b.high)), bottom: Math.min(...last.map((b) => b.low)), color: '#15AABF', width: 1, style: 'dashed' as const, extend: 'none' as const }]
+          : [];
+        return { series: [], precision: null, graphics: { lines, labels, boxes } };
+      },
+    },
+  ],
   // A text tool of the page's own: placing it (or clicking it again once selected) types in place.
   drawingDefinitions: [
     {

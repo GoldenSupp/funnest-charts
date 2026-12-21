@@ -11,6 +11,7 @@ import type {
   MarkSize,
   TablePosition,
 } from '../indicators/definitions.js';
+import type { IndicatorHits } from './indicator-hit.js';
 import type { Painter } from './painter.js';
 import type { PaneFrame, RenderModel } from './renderer.js';
 
@@ -46,6 +47,8 @@ interface Ctx {
   color(c: string | undefined, fallback: string): string;
   /** The indicator's 0 in the pane's units (IndicatorOutput.zero). */
   zero: number;
+  /** Records what's drawn where, for clicks on the indicator (absent: not recorded). */
+  hits: IndicatorHits | undefined;
 }
 
 /** Whether a color carries its own alpha (#rrggbbaa, rgba(), hsla(), "… / 0.5"). */
@@ -83,7 +86,7 @@ function dashOf(style: LineStyle | undefined, width: number): number[] {
   return [];
 }
 
-function context(ctx: CanvasRenderingContext2D, p: Painter, m: RenderModel, pane: PaneFrame): Ctx {
+function context(ctx: CanvasRenderingContext2D, p: Painter, m: RenderModel, pane: PaneFrame, hits?: IndicatorHits): Ctx {
   const { timeScale, frame } = m;
   const n = m.bars.length;
   return {
@@ -98,6 +101,7 @@ function context(ctx: CanvasRenderingContext2D, p: Painter, m: RenderModel, pane
     y: (v) => pane.top + pane.scale.priceToY(v),
     color: (c, fallback) => (c ? m.color(c) : fallback),
     zero: 0,
+    hits,
   };
 }
 
@@ -136,6 +140,7 @@ function drawBars(c: Ctx, s: IndicatorSeries): void {
     let path = paths.get(color);
     if (!path) paths.set(color, (path = new Path2D()));
     path.rect(c.x(i + shift) - body / 2, Math.min(yv, zero), body, Math.max(1, Math.abs(zero - yv)));
+    c.hits?.rect(c.x(i + shift) - body / 2, Math.min(yv, zero), body, Math.max(1, Math.abs(zero - yv)), color, true, s.key);
   }
   ctx.save();
   ctx.globalAlpha = s.kind === 'histogram' && !s.colors ? 0.6 : 0.85;
@@ -166,13 +171,20 @@ function drawLine(c: Ctx, s: IndicatorSeries): void {
     path = null;
   };
   let prev: { x: number; y: number } | null = null;
+  // The path for clicks: NaN where the line breaks.
+  const hitPts: number[] | null = c.hits ? [] : null;
   for (let i = s0; i <= s1; i++) {
     const v = s.values[i]!;
     if (Number.isNaN(v)) {
+      if (prev) hitPts?.push(NaN, NaN);
       prev = null;
       continue;
     }
     const pt = { x: c.x(i + shift), y: c.y(v) };
+    if (hitPts) {
+      if (step && prev) hitPts.push(pt.x, prev.y);
+      hitPts.push(pt.x, pt.y);
+    }
     if (prev) {
       const color = s.colors ? c.color(colorAt(s.colors, i) ?? undefined, base) : base;
       if (color !== pathColor || !path) {
@@ -187,6 +199,7 @@ function drawLine(c: Ctx, s: IndicatorSeries): void {
     prev = pt;
   }
   flush();
+  if (hitPts) c.hits!.line(hitPts, base, s.width, s.key);
   if (s.kind === 'area') {
     // A shade from the line down to zero (or the pane's bottom edge when zero is off it).
     const bottom = c.pane.top + c.pane.height;
@@ -226,6 +239,7 @@ function drawPoints(c: Ctx, s: IndicatorSeries): void {
     if (Number.isNaN(v)) continue;
     const color = s.colors ? c.color(colorAt(s.colors, i) ?? undefined, base) : base;
     const x = c.x(i + shift), y = c.y(v);
+    c.hits?.rect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2, color, true, s.key);
     ctx.beginPath();
     if (s.kind === 'cross') {
       ctx.moveTo(x - r - 1, y);
@@ -290,12 +304,14 @@ function drawLevels(c: Ctx, output: IndicatorOutput): void {
   for (const level of output.levels ?? []) {
     if (typeof level === 'number') {
       c.p.hLine(c.y(level), 0, w, pal.textSecondary, [3, 4]);
+      c.hits?.line([0, c.y(level), w, c.y(level)], pal.textSecondary, 1, undefined, false);
       continue;
     }
     if (!Number.isFinite(level.value)) continue;
     const color = c.color(level.color, pal.textSecondary);
     const y = c.y(level.value);
     const width = level.width ?? 1;
+    c.hits?.line([0, y, w, y], color, width, undefined, false);
     const { ctx } = c;
     ctx.save();
     ctx.strokeStyle = color;
@@ -442,6 +458,7 @@ function drawShapes(c: Ctx, shapes: NonNullable<IndicatorGraphics['shapes']>, pl
       const x = c.x(i);
       const y = s.location === 'price' ? (s.price ? c.y(s.price[i]!) : NaN) : place(i, s.location, r);
       if (!Number.isFinite(y)) continue;
+      c.hits?.rect(x - r, y - r, r * 2, r * 2, color);
       shapePath(ctx, s.shape, x, y, r);
       if (s.shape === 'cross' || s.shape === 'xcross') {
         ctx.strokeStyle = color;
@@ -475,6 +492,7 @@ function drawLabels(c: Ctx, labels: NonNullable<IndicatorGraphics['labels']>, pl
     const yMid = l.location === 'price' ? (l.price !== undefined ? c.y(l.price) : NaN) : place(l.bar, l.location, h / 2);
     if (!Number.isFinite(yMid)) continue;
     const left = l.align === 'right' ? x + 4 : l.align === 'left' ? x - 4 - tw : x - tw / 2;
+    c.hits?.rect(left, yMid - h / 2, tw, h, c.color(l.color, pal.textSecondary));
     if (l.style === 'box') {
       p.roundRect(left, yMid - h / 2, tw, h, 4, c.color(l.color, pal.textSecondary));
       p.text(l.text, left + tw / 2, yMid, c.color(l.textColor, '#FFFFFF'), 'center', 'middle');
@@ -505,6 +523,7 @@ function drawSegments(c: Ctx, lines: NonNullable<IndicatorGraphics['lines']>): v
     if (ext === 'right' || ext === 'both') b = extendPoint(a.x, a.y, b.x, b.y, w);
     if (ext === 'left' || ext === 'both') a = extendPoint(b.x, b.y, a.x, a.y, w);
     if (Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > w) continue;
+    c.hits?.line([a.x, a.y, b.x, b.y], c.color(l.color, pal.accent), l.width);
     ctx.strokeStyle = c.color(l.color, pal.accent);
     ctx.lineWidth = l.width;
     ctx.setLineDash(dashOf(l.style, l.width));
@@ -528,6 +547,8 @@ function drawBoxes(c: Ctx, boxes: NonNullable<IndicatorGraphics['boxes']>): void
     const y0 = c.y(b.top), y1 = c.y(b.bottom);
     if (![x0, x1, y0, y1].every(Number.isFinite) || Math.max(x0, x1) < 0 || Math.min(x0, x1) > w) continue;
     const rx = Math.min(x0, x1), ry = Math.min(y0, y1), rw = Math.abs(x1 - x0), rh = Math.max(1, Math.abs(y1 - y0));
+    // A filled box is hit anywhere inside it, an outline only on its edge.
+    c.hits?.rect(rx, ry, rw, rh, c.color(b.color ?? b.bg, pal.accent), !!b.bg, undefined, true);
     if (b.bg) {
       const bg = c.color(b.bg, b.bg);
       ctx.globalAlpha = hasAlpha(bg) ? 1 : SHADE_ALPHA;
@@ -566,6 +587,7 @@ function drawCandles(c: Ctx, list: NonNullable<IndicatorGraphics['candles']>): v
       const fill = own ? c.color(own, pal.up) : k.color ? c.color(k.color, pal.up) : cl >= o ? pal.up : pal.down;
       const x = Math.round(c.x(i)) + 0.5;
       const yo = c.y(o), yh = c.y(h), yl = c.y(l), yc = c.y(cl);
+      c.hits?.rect(x - body / 2, Math.min(yh, yl), body, Math.max(1, Math.abs(yl - yh)), fill);
       ctx.strokeStyle = k.wickColor ? c.color(k.wickColor, fill) : fill;
       ctx.beginPath();
       if (k.style === 'bar') {
@@ -608,6 +630,11 @@ function drawPolylines(c: Ctx, list: NonNullable<IndicatorGraphics['polylines']>
     let lo = Infinity, hi = -Infinity;
     for (const q of pts) (lo = Math.min(lo, q.x), hi = Math.max(hi, q.x));
     if (hi < 0 || lo > w) continue;
+    if (c.hits) {
+      const flat = pts.flatMap((q) => [q.x, q.y]);
+      if (pl.closed || pl.bg) flat.push(pts[0]!.x, pts[0]!.y);
+      c.hits.line(flat, c.color(pl.color ?? pl.bg, pal.accent), pl.width);
+    }
     const path = new Path2D();
     path.moveTo(pts[0]!.x, pts[0]!.y);
     for (let k = 1; k < pts.length; k++) path.lineTo(pts[k]!.x, pts[k]!.y);
@@ -638,10 +665,10 @@ function drawPolylines(c: Ctx, list: NonNullable<IndicatorGraphics['polylines']>
 }
 
 /** Tables pinned to the pane's corners and edges (drawn last, over everything). */
-export function drawIndicatorTables(ctx: CanvasRenderingContext2D, p: Painter, m: RenderModel, pane: PaneFrame, output: IndicatorOutput): void {
+export function drawIndicatorTables(ctx: CanvasRenderingContext2D, p: Painter, m: RenderModel, pane: PaneFrame, output: IndicatorOutput, hits?: IndicatorHits): void {
   const tables = output.graphics?.tables;
   if (!tables?.length) return;
-  const c = context(ctx, p, m, pane);
+  const c = context(ctx, p, m, pane, hits);
   const pal = m.frame.palette;
   const W = m.frame.plotWidth;
   ctx.save();
@@ -683,6 +710,7 @@ export function drawIndicatorTables(ctx: CanvasRenderingContext2D, p: Painter, m
     // The chart's own background, nearly opaque: readable on dark and light themes alike.
     ctx.fillStyle = c.color(t.bg, withAlpha(pal.background, 0.9));
     ctx.fillRect(x0, y0, tw, th);
+    c.hits?.rect(x0, y0, tw, th, c.color(t.border, pal.border));
     t.rows.forEach((row, r) => {
       let x = x0;
       row.forEach((cell, k) => {
@@ -708,9 +736,9 @@ export function drawIndicatorTables(ctx: CanvasRenderingContext2D, p: Painter, m
  * Levels, fills, series and graphics of one indicator inside `pane` (backgrounds and tables are
  * separate calls: under the candles / over everything).
  */
-export function drawIndicator(ctx: CanvasRenderingContext2D, p: Painter, m: RenderModel, pane: PaneFrame, output: IndicatorOutput): void {
+export function drawIndicator(ctx: CanvasRenderingContext2D, p: Painter, m: RenderModel, pane: PaneFrame, output: IndicatorOutput, hits?: IndicatorHits): void {
   if (m.frame.range.to < m.frame.range.from) return;
-  const c = context(ctx, p, m, pane);
+  const c = context(ctx, p, m, pane, hits);
   c.zero = output.zero ?? 0;
   drawLevels(c, output);
   for (const fill of [output.fill, ...(output.fills ?? [])]) if (fill) drawFill(c, output, fill);

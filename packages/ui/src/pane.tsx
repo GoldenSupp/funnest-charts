@@ -109,6 +109,7 @@ export function createPane(shell: Shell, config: PaneConfig): Pane {
     chartType: config.chartType,
     drawingTool: null,
     selection: null,
+    selectedIndicator: chart.selectedIndicator,
     drawingCount: 0,
     drawingsLocked: false,
     drawbarOpen: false,
@@ -127,6 +128,9 @@ export function createPane(shell: Shell, config: PaneConfig): Pane {
     chart.on('dataChange', syncRealtime),
     chart.on('drawingToolChange', (drawingTool) => store.set({ drawingTool })),
     chart.on('selectionChange', (selection) => store.set({ selection })),
+    chart.on('indicatorSelect', (selectedIndicator) => store.set({ selectedIndicator })),
+    // A double-click on an indicator's line opens its settings, as one on its legend row does.
+    chart.on('indicatorDoubleClick', (id) => store.set({ dialog: { kind: 'indicatorSettings', id } })),
     chart.on('drawingsChange', (drawings) => store.set({ drawingCount: drawings.length, drawingsLocked: drawings.length > 0 && drawings.every((d) => d.style?.locked) })),
     chart.on('indicatorsChange', (indicators) => store.set({ indicators })),
     chart.on('magnetModeChange', (magnetMode) => store.set({ magnet: magnetMode !== 'off', magnetMode })),

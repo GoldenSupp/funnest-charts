@@ -55,7 +55,11 @@ export interface InteractionHost {
   hoverObject(hit: ObjectHit | null): void;
   clearSelection(): void;
   /** A click (or tap) on the plot that didn't drag: (x, y) in px. */
-  plotClick?(x: number, y: number): void;
+  plotClick?(x: number, y: number, touch?: boolean): void;
+  /** Something an indicator drew is under the mouse (the pointer cursor shows it can be clicked). */
+  indicatorAt?(x: number, y: number): boolean;
+  /** A double-click (or double-tap) on what an indicator drew. True: handled (its settings open). */
+  indicatorDoubleClick?(x: number, y: number, touch?: boolean): boolean;
   /** A double-click (or double-tap) on a drawing. */
   drawingDoubleClick?(id: string): void;
   /** Mouse right-click at (x, y). Return true to suppress the browser's own menu. */
@@ -386,7 +390,7 @@ export class Interaction {
     const tapModes: Mode[] = ['pending', 'priceScale', 'timeScale', 'paneResize'];
     if (!dismissed && this.touch && !this.moved && tapModes.includes(this.mode)) this.handleTap(p);
     // A press on the plot that didn't move: a click (a mouse press starts as a pan, a touch as pending).
-    if (!dismissed && !this.moved && (this.mode === 'pan' || this.mode === 'pending') && this.region.area === 'plot') this.host.plotClick?.(p.x, p.y);
+    if (!dismissed && !this.moved && (this.mode === 'pan' || this.mode === 'pending') && this.region.area === 'plot') this.host.plotClick?.(p.x, p.y, this.touch);
     if (this.mode === 'pan') this.startKinetic();
     // A finger's crosshair stays where it was let go (see `stuck`); a mouse's follows the mouse.
     if (this.mode === 'crosshair') {
@@ -439,6 +443,7 @@ export class Interaction {
         else if (hit?.kind === 'execution') cursor = 'pointer';
         else if (hit?.kind === 'drawing' && this.host.erasing()) cursor = this.host.plotCursor();
         else if (hit) cursor = hit.part === 'body' ? 'move' : 'grab';
+        else if (this.host.indicatorAt?.(p.x, p.y)) cursor = 'pointer';
       }
     }
     this.host.hoverObject(hovered);
@@ -469,6 +474,7 @@ export class Interaction {
     const isDouble = t - this.lastTap.t < DOUBLE_TAP_MS && dist(p, this.lastTap) < DOUBLE_TAP_SLOP;
     if (isDouble) {
       this.lastTap.t = 0;
+      if (this.region.area === 'plot' && this.host.indicatorDoubleClick?.(p.x, p.y, true)) return;
       if (this.region.area === 'priceAxis' && this.region.pane) this.host.resetPriceScale(this.region.pane);
       else if (this.region.area === 'paneBorder') this.host.resetPaneSizes();
       else if (this.region.area === 'plot' && this.region.pane && this.host.togglePaneSize(this.region.pane)) return;
@@ -622,6 +628,7 @@ export class Interaction {
       return;
     }
     const region = this.host.hitTest(p.x, p.y);
+    if (region.area === 'plot' && this.host.indicatorDoubleClick?.(p.x, p.y, false)) return;
     if (region.area === 'priceAxis' && region.pane) this.host.resetPriceScale(region.pane);
     else if (region.area === 'paneBorder') this.host.resetPaneSizes();
     else if (region.area === 'plot' && region.pane && this.host.togglePaneSize(region.pane)) return;
