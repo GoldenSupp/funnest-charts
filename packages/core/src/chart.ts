@@ -1,5 +1,6 @@
 import { derivedBase, withDerivedResolutions } from './datafeed/derived.js';
 import { Emitter } from './events.js';
+import { FeedSession } from './feed-session.js';
 import { chartStrings, intlLocale } from './i18n.js';
 import { timeZoneOffset } from './realtime.js';
 import { Interaction, type HitRegion, type InteractionHost } from './interaction.js';
@@ -531,22 +532,14 @@ export class Chart {
 
   private symbol: SymbolInfo | null = null;
   private resolution: Resolution | null = null;
-  private loadToken = 0;
-  private unsubscribeBars: Unsubscribe | null = null;
-  private unsubscribeQuotes: Unsubscribe | null = null;
+  /** The datafeed link: which load is current, realtime bars and quotes, pausing (feed-session.ts). */
+  private readonly session: FeedSession;
   /** 'footprint': the footprints by bar time, and the feed's stream of them (for a symbol · interval, from a time on). */
   private footprints = new Map<number, Footprint>();
   private footprintSub: { key: string; from: number; stop: Unsubscribe } | null = null;
   /** The bar width before 볼륨 풋프린트 widened it, and the usual widest. */
   private spacingBeforeFootprint: number | null = null;
   private readonly maxBarSpacing: number;
-  private latestQuote: Quote | null = null;
-  /** Symbol the quote stream belongs to; kept across interval changes of the same symbol. */
-  private quoteSymbol: string | null = null;
-  private quoteToken = 0;
-  private connectionState: ConnectionState | null = null;
-  /** The tab was hidden long enough that the feed was let go (see `pauseWhenHidden`). */
-  private paused = false;
   private hiddenTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly pauseWhenHidden: number | false;
   private displayTimezone: string | undefined;
@@ -559,12 +552,6 @@ export class Chart {
   private historyRequest = 0;
   /** setSymbol() is between its request and setData(). */
   private symbolLoading = false;
-  /**
-   * What the latest setSymbol() asked for, until it lands (or fails). load() and save() go by it
-   * rather than what's still on screen: a layout switched away and back before a slow symbol
-   * arrives must not keep — or save — the one it was leaving.
-   */
-  private requested: { symbol: string; resolution: Resolution } | null = null;
   private noMoreHistory = false;
   private historyRequestedFor = Number.NaN;
   private countdownLabel: string | null = null;
@@ -626,6 +613,16 @@ export class Chart {
     if (options.volume !== undefined) this.settingsValue.volume = options.volume;
     // Intervals the feed doesn't send come from ones it does (2시간 from 1시간…).
     this.datafeed = options.datafeed && withDerivedResolutions(options.datafeed);
+    this.session = new FeedSession(this.datafeed, {
+      bar: (bar) => this.update(bar),
+      reconnect: () => void this.reload(),
+      connection: (state) => this.emitter.emit('connectionChange', state),
+      quote: (quote, extendedMoved) => {
+        this.emitter.emit('quoteChange', quote);
+        // The pre-market / after-hours line is drawn from the quote: repaint when it moves.
+        if (extendedMoved) this.invalidate();
+      },
+    });
     this.historyBatchSize = options.historyBatchSize ?? 300;
     this.pauseWhenHidden = options.pauseWhenHidden ?? 60_000;
     this.displayTimezone = options.displayTimezone;
@@ -797,22 +794,8 @@ export class Chart {
   async setSymbol(symbol: string, resolution: Resolution): Promise<void> {
     const feed = this.datafeed;
     if (!feed) throw new Error('funnest-charts: setSymbol() requires the `datafeed` option');
-    const token = ++this.loadToken;
-    this.paused = false;
-    this.requested = { symbol, resolution };
+    const { token, keepQuotes } = this.session.begin(symbol, resolution);
     this.endReplay(false);
-    this.unsubscribeBars?.();
-    this.unsubscribeBars = null;
-    // Same symbol at another interval: market stats (price, 24h, open interest, funding) don't
-    // change, so the quote stream stays and the market bar doesn't blank out.
-    const keepQuotes = this.unsubscribeQuotes !== null && this.quoteSymbol === symbol;
-    if (!keepQuotes) {
-      this.quoteToken++;
-      this.unsubscribeQuotes?.();
-      this.unsubscribeQuotes = null;
-      this.latestQuote = null;
-      this.quoteSymbol = null;
-    }
     this.emitter.emit('loadingChange', true);
     this.symbolLoading = true;
 
@@ -820,20 +803,15 @@ export class Chart {
     let result: Awaited<ReturnType<Datafeed['getBars']>>;
     try {
       info = await feed.resolveSymbol(symbol);
-      if (token !== this.loadToken) return;
+      if (!this.session.current(token)) return;
       resolution = fallbackResolution(resolution, info.supportedResolutions);
-      const to = Date.now();
-      result = await feed.getBars(info, resolution, {
-        from: to - resolutionToMs(resolution) * this.historyBatchSize,
-        to,
-        countBack: this.historyBatchSize,
-      });
-      if (token !== this.loadToken) return;
+      result = await this.session.latest(info, resolution, this.historyBatchSize, resolutionToMs(resolution));
+      if (!this.session.current(token)) return;
     } finally {
       // Only the latest request reports completion; superseded ones stay silent.
-      if (token === this.loadToken) {
+      if (this.session.current(token)) {
         this.symbolLoading = false;
-        this.requested = null;
+        this.session.settle(token);
         this.emitter.emit('loadingChange', false);
       }
     }
@@ -860,47 +838,13 @@ export class Chart {
     this.setData(result.bars);
     this.noMoreHistory = result.noMoreData;
     void this.tradingSync.load(info, result.bars[0]?.time ?? Date.now());
-    this.subscribeLive(feed, info, resolution, token, keepQuotes);
+    this.session.follow(info, resolution, token, keepQuotes);
     // Now the main symbol: no longer compared with itself.
     if (this.compares.has(info.symbol)) this.removeCompare(info.symbol);
     // Compared symbols follow the interval (and get bars covering the new history).
     for (const entry of this.compares.values()) void this.reloadCompare(entry);
     this.emitter.emit('symbolChange', info);
     this.stateChanged();
-  }
-
-  /** Follows the feed's realtime bars (and its quotes, unless `keepQuotes`: still subscribed). */
-  private subscribeLive(feed: Datafeed, info: SymbolInfo, resolution: Resolution, token: number, keepQuotes: boolean): void {
-    this.unsubscribeBars = feed.subscribeBars(
-      info,
-      resolution,
-      (bar) => {
-        if (token === this.loadToken) this.update(bar);
-      },
-      // The feed reconnected (it may have missed bars): reload them all, as on first load.
-      () => {
-        if (token === this.loadToken) void this.reload();
-      },
-      (state) => {
-        if (token !== this.loadToken) return;
-        this.connectionState = state;
-        this.emitter.emit('connectionChange', state);
-      },
-    );
-    if (!keepQuotes) {
-      const quoteToken = ++this.quoteToken;
-      this.quoteSymbol = info.symbol;
-      this.unsubscribeQuotes =
-        feed.subscribeQuotes?.(info, (quote) => {
-          if (quoteToken !== this.quoteToken) return;
-          const before = this.latestQuote?.extended;
-          this.latestQuote = { ...this.latestQuote, ...quote };
-          this.emitter.emit('quoteChange', this.latestQuote);
-          // The pre-market / after-hours line is drawn from the quote: repaint when it moves.
-          const after = this.latestQuote.extended;
-          if (before?.price !== after?.price || before?.session !== after?.session) this.invalidate();
-        }) ?? null;
-    }
   }
 
   /**
@@ -914,9 +858,7 @@ export class Chart {
     const info = this.symbol;
     const resolution = this.resolution;
     if (!feed || !info || !resolution || this.replayState || this.destroyed) return;
-    const token = ++this.loadToken;
-    this.unsubscribeBars?.();
-    this.unsubscribeBars = null;
+    const { token, keepQuotes } = this.session.restart(info.symbol);
     const ts = this.timeScale;
     const atRealtime = this.isAtRealtime();
     const visible = this.getVisibleTimeRange();
@@ -924,12 +866,11 @@ export class Chart {
     const rightOffset = ts.rightOffset;
     let result: Awaited<ReturnType<Datafeed['getBars']>> | null = null;
     try {
-      const to = Date.now();
-      result = await feed.getBars(info, resolution, { from: to - resolutionToMs(resolution) * this.historyBatchSize, to, countBack: this.historyBatchSize });
+      result = await this.session.latest(info, resolution, this.historyBatchSize, resolutionToMs(resolution));
     } catch (error) {
       this.emitter.emit('error', error);
     }
-    if (token !== this.loadToken) return;
+    if (!this.session.current(token)) return;
     if (result) {
       this.store.set(result.bars);
       ts.barCount = this.store.length;
@@ -946,32 +887,24 @@ export class Chart {
       this.invalidate();
     }
     // Realtime again right away (a failed reload still follows it; the bars already shown stay).
-    this.subscribeLive(feed, info, resolution, token, this.unsubscribeQuotes !== null && this.quoteSymbol === info.symbol);
+    this.session.follow(info, resolution, token, keepQuotes);
     for (const entry of this.compares.values()) void this.reloadCompare(entry);
     if (result && !atRealtime && visible) {
       await this.loadHistoryUntil(visible.from);
-      if (token === this.loadToken) this.setVisibleTimeRange(visible);
+      if (this.session.current(token)) this.setVisibleTimeRange(visible);
     }
   }
 
   /** The tab hidden for `pauseWhenHidden`: lets go of the feed until it shows again. */
   private pauseLive(): void {
     this.hiddenTimer = undefined;
-    if (!this.symbol || this.replayState || this.destroyed || this.paused) return;
-    this.paused = true;
-    this.loadToken++;
-    this.unsubscribeBars?.();
-    this.unsubscribeBars = null;
-    this.quoteToken++;
-    this.unsubscribeQuotes?.();
-    this.unsubscribeQuotes = null;
+    if (!this.symbol || this.replayState || this.destroyed || this.session.paused) return;
+    this.session.pause();
     this.stopFootprints();
     for (const entry of this.compares.values()) {
       entry.unsubscribe?.();
       entry.unsubscribe = null;
     }
-    this.connectionState = { status: 'paused' };
-    this.emitter.emit('connectionChange', this.connectionState);
   }
 
   private observeVisibility(): void {
@@ -980,16 +913,16 @@ export class Chart {
     const delay = this.pauseWhenHidden;
     const onChange = () => {
       if (doc.visibilityState === 'hidden') {
-        if (!this.hiddenTimer && !this.paused) this.hiddenTimer = setTimeout(() => this.pauseLive(), delay);
+        if (!this.hiddenTimer && !this.session.paused) this.hiddenTimer = setTimeout(() => this.pauseLive(), delay);
         return;
       }
       clearTimeout(this.hiddenTimer);
       this.hiddenTimer = undefined;
-      if (this.paused) {
-        this.paused = false;
+      if (this.session.paused) {
+        this.session.paused = false;
         // A symbol still loading when the feed was let go (its request went with it): that one
         // again — reloading what's on screen would bring back the symbol it was leaving.
-        const wanted = this.requested;
+        const wanted = this.session.requested;
         if (wanted) this.setSymbol(wanted.symbol, wanted.resolution).catch((error: unknown) => this.emitter.emit('error', error));
         else void this.reload();
       }
@@ -1003,12 +936,12 @@ export class Chart {
 
   /** Latest market statistics (merged across partial updates), if the datafeed provides them. */
   get quote(): Quote | null {
-    return this.latestQuote;
+    return this.session.quote;
   }
 
   /** Realtime connection state, if the datafeed reports it. */
   get connection(): ConnectionState | null {
-    return this.connectionState;
+    return this.session.connection;
   }
 
   get currentResolution(): Resolution | null {
@@ -1510,8 +1443,8 @@ export class Chart {
     return {
       version: 1,
       // A symbol still loading is the one this chart is on (see `requested`).
-      symbol: this.requested?.symbol ?? this.symbol?.symbol ?? null,
-      resolution: this.requested?.resolution ?? this.resolution,
+      symbol: this.session.requested?.symbol ?? this.symbol?.symbol ?? null,
+      resolution: this.session.requested?.resolution ?? this.resolution,
       chartType: this.chartType,
       settings: this.settings,
       indicators: this.getIndicators(),
@@ -1542,7 +1475,7 @@ export class Chart {
     const wantSymbol = options.symbol !== false && this.datafeed && state.symbol;
     // Compared with what's loading, if anything: otherwise a slower earlier request would land
     // after this load and take the chart back to its symbol.
-    const target = this.requested ?? { symbol: this.symbol?.symbol, resolution: this.resolution };
+    const target = this.session.requested ?? { symbol: this.symbol?.symbol, resolution: this.resolution };
     if (wantSymbol && (state.symbol !== target.symbol || state.resolution !== target.resolution)) {
       await this.setSymbol(state.symbol!, state.resolution ?? this.resolution ?? '1D');
     }
@@ -2217,8 +2150,8 @@ export class Chart {
     const feed = this.datafeed;
     const resolution = this.resolution;
     if (!feed || !resolution) return;
-    const token = this.loadToken;
-    const current = () => this.compares.get(entry.symbol) === entry && token === this.loadToken;
+    const token = this.session.generation;
+    const current = () => this.compares.get(entry.symbol) === entry && this.session.current(token);
     entry.unsubscribe?.();
     entry.unsubscribe = null;
     // A page still loading for the previous interval is dropped when it lands (its token is
@@ -2273,12 +2206,12 @@ export class Chart {
     const resolution = entry.resolution ?? this.resolution;
     if (!feed || !entry.info || !resolution || !first || !mainFirst) return;
     if (entry.loadingOlder || entry.noMoreOlder || first.time <= mainFirst.time) return;
-    const token = this.loadToken;
+    const token = this.session.generation;
     entry.loadingOlder = true;
     try {
       const to = first.time - 1;
       const result = await feed.getBars(entry.info, resolution, { from: mainFirst.time, to, countBack: this.historyBatchSize });
-      if (this.compares.get(entry.symbol) !== entry || token !== this.loadToken) return;
+      if (this.compares.get(entry.symbol) !== entry || !this.session.current(token)) return;
       const before = entry.store.first()?.time;
       entry.store.prepend(result.bars);
       // No older bar came (or the source says so): nothing more to page.
@@ -2293,7 +2226,7 @@ export class Chart {
     }
     // A page of the compared symbol may cover less time than the chart (a coin's 24 hourly bars
     // a day next to a stock's 7): keep paging until it reaches the chart's first bar.
-    if (this.compares.get(entry.symbol) === entry && token === this.loadToken) void this.loadOlderCompare(entry);
+    if (this.compares.get(entry.symbol) === entry && this.session.current(token)) void this.loadOlderCompare(entry);
   }
 
   /** Compare closes at each main bar (the compare bar at or before its time). */
@@ -2851,9 +2784,7 @@ export class Chart {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.loadToken++;
-    this.unsubscribeBars?.();
-    this.unsubscribeQuotes?.();
+    this.session.stop();
     this.stopFootprints();
     for (const entry of this.compares.values()) entry.unsubscribe?.();
     this.stopReplayTimer();
@@ -2940,7 +2871,7 @@ export class Chart {
     const feed = this.datafeed;
     const info = this.symbol;
     const resolution = this.resolution;
-    if (this.chartType !== 'footprint' || !feed?.subscribeFootprints || !info || !resolution || this.paused || this.replayState || this.destroyed) {
+    if (this.chartType !== 'footprint' || !feed?.subscribeFootprints || !info || !resolution || this.session.paused || this.replayState || this.destroyed) {
       if (this.footprintSub) this.stopFootprints();
       return;
     }
@@ -3457,7 +3388,7 @@ export class Chart {
     const info = this.symbol;
     const entry = this.higher.get(tf);
     if (!feed || !info || !entry || entry.loading) return;
-    const token = this.loadToken;
+    const token = this.session.generation;
     entry.loading = true;
     try {
       const step = resolutionToMs(tf);
@@ -3474,7 +3405,7 @@ export class Chart {
       lookback = Math.min(MAX_INDICATOR_LOOKBACK, lookback);
       const countBack = Math.min(5000, Math.ceil((now - first) / step) + lookback + 20);
       const result = await feed.getBars(info, tf, { from: first - (lookback + 2) * step, to: now, countBack });
-      if (token !== this.loadToken || this.higher.get(tf) !== entry) return;
+      if (!this.session.current(token) || this.higher.get(tf) !== entry) return;
       entry.bars = [...result.bars].sort((a, b) => a.time - b.time);
       entry.noMore = result.noMoreData;
       entry.version++;
@@ -3489,7 +3420,7 @@ export class Chart {
 
   /** The quote's pre-market / after-hours price, when the setting shows it. */
   private extendedPriceFrame(): Frame['extendedPrice'] {
-    const ext = this.latestQuote?.extended;
+    const ext = this.session.quote?.extended;
     if (!ext || !this.settingsValue.extendedPriceLine || !(ext.price > 0)) return null;
     const words = chartStrings(this.locale);
     return { price: ext.price, session: ext.session, label: ext.session === 'pre' ? words.preMarket : words.afterHours };
@@ -3861,9 +3792,9 @@ export class Chart {
       this.emitter.emit('needHistory', { oldestTime: oldest.time });
       return null;
     }
-    const token = this.loadToken;
+    const token = this.session.generation;
     const request = ++this.historyRequest;
-    const current = () => token === this.loadToken && request === this.historyRequest;
+    const current = () => this.session.current(token) && request === this.historyRequest;
     this.loadingHistory = true;
     const to = oldest.time - 1;
     return feed
