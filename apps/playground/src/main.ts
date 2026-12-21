@@ -13,7 +13,8 @@ const $ = (id: string) => document.getElementById(id)!;
 
 // One chart, three sources: demo data, Upbit (trade ticks → bars) and Binance (kline stream).
 const datafeed = combineDatafeeds({
-  DEMO: new MockDatafeed(),
+  // ?still=1: no realtime ticks (tests/visual: the same picture on every run).
+  DEMO: new MockDatafeed({ ticks: new URLSearchParams(location.search).get('still') !== '1' }),
   UPBIT: new UpbitDatafeed(),
   BINANCE: new BinanceDatafeed(),
   // USDⓈ-M perpetual futures: adds open interest and funding to the market bar.

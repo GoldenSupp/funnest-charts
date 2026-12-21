@@ -241,6 +241,9 @@ function generateHistory(sym: MockSymbol, resMs: number): Bar[] {
 export class MockDatafeed implements Datafeed {
   private readonly cache = new Map<string, Bar[]>();
 
+  /** `ticks: false`: no realtime ticks — the history alone, the same on every load (screenshot tests). */
+  constructor(private readonly options: { ticks?: boolean } = {}) {}
+
   static symbols(): SymbolInfo[] {
     return Object.values(SYMBOLS).map((s) => s.info);
   }
@@ -306,7 +309,7 @@ export class MockDatafeed implements Datafeed {
     const gaussRand = () => gauss(rand);
 
     // Demo clock: a new bar every ~3s regardless of resolution, ticks every 200ms.
-    const timer = setInterval(() => {
+    const timer = this.options.ticks === false ? undefined : setInterval(() => {
       ticks++;
       if (ticks % 15 === 0) {
         let t = current.time + resMs;

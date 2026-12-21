@@ -192,4 +192,6 @@ createTradingChart(el, { datafeed, trading: {
 
 - 성능: 봉 1만 개를 60fps로 이동·확대. 실시간 틱 1000건/초에서도 프레임 드랍 없음
 - 테스트: 로직은 Vitest, 렌더링 결과는 Playwright 스크린샷 비교, 모바일 제스처는 Playwright 터치 에뮬레이션
+  - `pnpm test:visual`: tests/visual의 화면 비교(날짜 고정, 데모 틱 없음 `?still=1`, 난수 고정). 기준 그림은 플랫폼마다 따로(`-win32`)라 CI에서는 돌리지 않아요. 의도한 변경 뒤 `pnpm test:visual --update-snapshots`로 새로 찍고, 새 그림을 눈으로 확인한 뒤 커밋해요.
+  - `pnpm screenshots`: 예전 스크린샷 스크립트(저장만, 비교 없음)
 - 번들 크기 목표 (gzip): core 40KB 이하, ui 60KB 이하

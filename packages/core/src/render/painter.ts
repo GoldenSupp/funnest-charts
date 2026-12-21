@@ -68,6 +68,11 @@ export class Painter {
 
   private static readonly digitMiddles = new Map<string, number>();
 
+  /** A web font finished loading: metrics measured with the fallback font are wrong now. */
+  static forgetFontMetrics(): void {
+    Painter.digitMiddles.clear();
+  }
+
   /** From the middle of the digits' height down to the alphabetic baseline, for the current font. */
   private digitMiddle(): number {
     const { ctx } = this;

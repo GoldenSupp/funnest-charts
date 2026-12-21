@@ -33,6 +33,7 @@ import { TradingSync, type TradingAdapter } from './objects/trading-sync.js';
 import type { ChartOverlay, ObjectHit, PaneCoords } from './objects/types.js';
 import { CanvasLayer } from './render/canvas-layer.js';
 import { heikinAshi } from './render/heikin-ashi.js';
+import { Painter } from './render/painter.js';
 import { ColorResolver } from './render/color-resolver.js';
 import {
   drawMain,
@@ -691,6 +692,7 @@ export class Chart {
     this.observeKeyboard();
     this.observeCountdown();
     this.observeVisibility();
+    this.observeFonts();
   }
 
   // ── Public API ──────────────────────────────────────────────────────
@@ -905,6 +907,21 @@ export class Chart {
       entry.unsubscribe?.();
       entry.unsubscribe = null;
     }
+  }
+
+  /**
+   * A web font arriving (or a piece of one: a unicode-range subset fetched when its letters are
+   * first drawn): canvas text drawn before it used a fallback font, so draw again with it.
+   */
+  private observeFonts(): void {
+    const fonts = this.root.ownerDocument?.fonts;
+    if (!fonts?.addEventListener) return;
+    const onLoaded = () => {
+      Painter.forgetFontMetrics();
+      this.invalidate();
+    };
+    fonts.addEventListener('loadingdone', onLoaded);
+    this.cleanups.push(() => fonts.removeEventListener('loadingdone', onLoaded));
   }
 
   private observeVisibility(): void {
