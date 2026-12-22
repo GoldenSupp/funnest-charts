@@ -132,9 +132,15 @@ export interface ChartSettings {
    * prices lower on the screen. Panes below the candles stay as they are.
    */
   invertScale: boolean;
-  /** Up/down candle colors; null follows the theme. */
+  /**
+   * 상승 · 하락 색: the candles' (unless `upCandleColor` / `downCandleColor` are set) and what reads up
+   * or down besides them — orders, positions, the last price, histograms. null follows the theme.
+   */
   upColor: string | null;
   downColor: string | null;
+  /** 캔들만: the candle bodies (and their outlines, wicks and volume when those aren't set) on their own; null: `upColor` / `downColor`. */
+  upCandleColor: string | null;
+  downCandleColor: string | null;
   /** Chart canvas colors (a theme from CHART_THEMES or your own); null follows the theme. `textColor` must be #rrggbb. */
   background: string | null;
   gridColor: string | null;
@@ -151,7 +157,7 @@ export interface ChartSettings {
   axisTextColor: string | null;
   /** 축 배경: behind the price and time axes (null: the chart's background). */
   axisBackground: string | null;
-  /** Candle outlines (null: the body's color). */
+  /** Candle outlines (null: the body's color, `upCandleColor` / `upColor`). */
   upBorderColor: string | null;
   downBorderColor: string | null;
   /** Candle wicks (null: the body's color). */
@@ -171,6 +177,8 @@ export const DETAIL_COLOR_KEYS = [
   'crosshairColor',
   'axisTextColor',
   'axisBackground',
+  'upCandleColor',
+  'downCandleColor',
   'upBorderColor',
   'downBorderColor',
   'upWickColor',
@@ -294,6 +302,8 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   crosshairColor: null,
   axisTextColor: null,
   axisBackground: null,
+  upCandleColor: null,
+  downCandleColor: null,
   upBorderColor: null,
   downBorderColor: null,
   upWickColor: null,

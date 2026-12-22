@@ -100,7 +100,7 @@ const MOTION_ROWS: ToggleRow[] = [
 ];
 
 type ColorKey = { [K in keyof ChartSettings]: ChartSettings[K] extends string | null ? (K extends 'priceScale' | 'backgroundStyle' | 'timeLink' | 'ohlcValues' ? never : K) : never }[keyof ChartSettings];
-type ColorRow = { key: ColorKey; label: keyof Strings; shown: (p: Palette) => string; seeThrough?: boolean };
+type ColorRow = { key: ColorKey; label: keyof Strings; shown: (p: Palette) => string; seeThrough?: boolean; hint?: keyof Strings };
 
 const CHART_COLORS: ColorRow[] = [
   { key: 'gridColor', label: 'settingGridColor', shown: (p) => p.grid },
@@ -109,9 +109,15 @@ const CHART_COLORS: ColorRow[] = [
   { key: 'axisTextColor', label: 'settingAxisText', shown: (p) => p.axisText },
   { key: 'axisBackground', label: 'settingAxisBg', shown: (p) => p.axisBackground },
 ];
+/** 상승 · 하락: what reads up or down (orders, positions, the last price) and, unless 캔들 has its own, the candles. */
+const UP_DOWN_COLORS: ColorRow[] = [
+  { key: 'upColor', label: 'settingUpColor', shown: (p) => p.up, hint: 'hintUpDownColor' },
+  { key: 'downColor', label: 'settingDownColor', shown: (p) => p.down, hint: 'hintUpDownColor' },
+];
+/** 캔들: the candles alone (member request, 2026-12-23: grey candles, positions still red and blue). */
 const CANDLE_COLORS: ColorRow[] = [
-  { key: 'upColor', label: 'settingUpBody', shown: (p) => p.up },
-  { key: 'downColor', label: 'settingDownBody', shown: (p) => p.down },
+  { key: 'upCandleColor', label: 'settingUpBody', shown: (p) => p.upCandle, hint: 'hintCandleColor' },
+  { key: 'downCandleColor', label: 'settingDownBody', shown: (p) => p.downCandle, hint: 'hintCandleColor' },
   { key: 'upBorderColor', label: 'settingUpBorder', shown: (p) => p.upBorder },
   { key: 'downBorderColor', label: 'settingDownBorder', shown: (p) => p.downBorder },
   { key: 'upWickColor', label: 'settingUpWick', shown: (p) => p.upWick },
@@ -160,9 +166,10 @@ export function SettingsDialog({ ctx }: { ctx: WidgetContext }) {
   const currentTheme = matchChartTheme(settings);
   // The colors drawn now (asked again on each render: settings changes re-render).
   const palette = ctx.chart.paletteInUse;
-  const colorRow = ({ key, label, shown, seeThrough }: ColorRow) => (
+  const colorRow = ({ key, label, shown, seeThrough, hint }: ColorRow) => (
     <div class="fnc-row fnc-color-row">
       <span class="fnc-toggle-label">{t[label]}</span>
+      {hint && <Info text={t[hint]} />}
       {settings[key] && (
         <button type="button" class="fnc-color-reset" title={t.followTheme} aria-label={`${t[label]} ${t.followTheme}`} onClick={() => set({ [key]: null })}>
           <ResetIcon />
@@ -369,6 +376,8 @@ export function SettingsDialog({ ctx }: { ctx: WidgetContext }) {
                     )}
                   </div>
                   {CHART_COLORS.map(colorRow)}
+                  <div class="fnc-section">{t.settingsUpDown}</div>
+                  {UP_DOWN_COLORS.map(colorRow)}
                   <div class="fnc-section">{t.settingsCandles}</div>
                   {CANDLE_COLORS.map(colorRow)}
                   <div class="fnc-section">{t.settingVolume}</div>

@@ -145,7 +145,7 @@ export function drawFootprints(ctx: CanvasRenderingContext2D, dpr: number, m: Re
     ctx.fillRect(Math.round(cx - wick / 2), Math.min(yh, yl), wick, Math.max(1, Math.abs(yl - yh)));
     const yo = Math.round(yOf(bar.open));
     const yc = Math.round(yOf(bar.close));
-    ctx.fillStyle = up ? pal.up : pal.down;
+    ctx.fillStyle = up ? pal.upCandle : pal.downCandle;
     const w = Math.max(wick, Math.round(width));
     ctx.fillRect(Math.round(cx - w / 2), Math.min(yo, yc), w, Math.max(1, Math.abs(yo - yc)));
   };

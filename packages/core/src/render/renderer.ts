@@ -64,6 +64,9 @@ export interface Palette {
   backgroundBottom: string | null;
   axisText: string;
   axisBackground: string;
+  /** The candles' own colors (캔들만); `up` / `down` when not set. */
+  upCandle: string;
+  downCandle: string;
   upBorder: string;
   downBorder: string;
   upWick: string;
@@ -283,7 +286,7 @@ function drawCandles(ctx: CanvasRenderingContext2D, dpr: number, m: RenderModel,
   for (const up of [true, false]) {
     const indices: number[] = [];
     for (let i = from; i <= to; i++) if (bars[i]!.close >= bars[i]!.open === up && !recolored.has(i)) indices.push(i);
-    const body = up ? pal.up : pal.down;
+    const body = up ? pal.upCandle : pal.downCandle;
     const wickColor = up ? pal.upWick : pal.downWick;
     const border = up ? pal.upBorder : pal.downBorder;
     // One color for all of it (the usual case): one fill.
@@ -323,7 +326,7 @@ function drawKagi(ctx: CanvasRenderingContext2D, dpr: number, m: RenderModel, pa
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.lineWidth = thick ? thickW : thinW;
-    ctx.strokeStyle = thick ? frame.palette.up : frame.palette.down;
+    ctx.strokeStyle = thick ? frame.palette.upCandle : frame.palette.downCandle;
     ctx.stroke();
   };
   ctx.save();
@@ -384,7 +387,7 @@ function drawPointFigure(ctx: CanvasRenderingContext2D, dpr: number, m: RenderMo
         }
       }
     }
-    ctx.strokeStyle = up ? frame.palette.up : frame.palette.down;
+    ctx.strokeStyle = up ? frame.palette.upCandle : frame.palette.downCandle;
     ctx.stroke();
   }
   ctx.restore();
@@ -407,7 +410,7 @@ function drawHollowCandles(ctx: CanvasRenderingContext2D, dpr: number, m: Render
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   for (const up of [true, false]) {
-    const color = up ? frame.palette.up : frame.palette.down;
+    const color = up ? frame.palette.upCandle : frame.palette.downCandle;
     const filled: number[] = [];
     const hollow: number[] = [];
     for (let i = from; i <= to; i++) {
@@ -473,7 +476,7 @@ function drawOhlcBars(ctx: CanvasRenderingContext2D, dpr: number, m: RenderModel
       ctx.rect(left - tick, y(bar.open) - half, tick, wick);
       ctx.rect(left + wick, y(bar.close) - half, tick, wick);
     }
-    ctx.fillStyle = up ? frame.palette.up : frame.palette.down;
+    ctx.fillStyle = up ? frame.palette.upCandle : frame.palette.downCandle;
     ctx.fill();
   }
   ctx.restore();
@@ -495,7 +498,7 @@ function drawBaseline(ctx: CanvasRenderingContext2D, m: RenderModel, pane: PaneF
   };
   ctx.save();
   for (const up of [true, false]) {
-    const color = up ? frame.palette.up : frame.palette.down;
+    const color = up ? frame.palette.upCandle : frame.palette.downCandle;
     ctx.save();
     // Above the baseline for the up color, below it for the down color.
     ctx.beginPath();
@@ -1177,7 +1180,7 @@ function drawCrosshairValue(p: Painter, m: RenderModel, ch: CrosshairInfo, lines
     ctx.fill();
     ctx.beginPath();
     ctx.arc(ch.x, ch.y, 3.5, 0, Math.PI * 2);
-    ctx.fillStyle = ch.bar.close >= ch.bar.open ? pal.up : pal.down;
+    ctx.fillStyle = ch.bar.close >= ch.bar.open ? pal.upCandle : pal.downCandle;
     ctx.fill();
   }
 

@@ -3781,6 +3781,9 @@ export class Chart {
     const textSecondary = c(muted ?? t.textSecondary);
     const up = c(s.upColor ?? t.up);
     const down = c(s.downColor ?? t.down);
+    // 캔들만: the candles' own colors; outlines, wicks and volume follow them unless set.
+    const upCandle = s.upCandleColor ? c(s.upCandleColor) : up;
+    const downCandle = s.downCandleColor ? c(s.downCandleColor) : down;
     return {
       background,
       text: c(s.textColor ?? t.text),
@@ -3794,12 +3797,14 @@ export class Chart {
       backgroundBottom: s.backgroundStyle === 'gradient' ? c(s.backgroundBottom ?? shade(background)) : null,
       axisText: s.axisTextColor ? c(s.axisTextColor) : textSecondary,
       axisBackground: s.axisBackground ? c(s.axisBackground) : background,
-      upBorder: s.upBorderColor ? c(s.upBorderColor) : up,
-      downBorder: s.downBorderColor ? c(s.downBorderColor) : down,
-      upWick: s.upWickColor ? c(s.upWickColor) : up,
-      downWick: s.downWickColor ? c(s.downWickColor) : down,
-      volumeUp: s.volumeUpColor ? c(s.volumeUpColor) : up,
-      volumeDown: s.volumeDownColor ? c(s.volumeDownColor) : down,
+      upCandle,
+      downCandle,
+      upBorder: s.upBorderColor ? c(s.upBorderColor) : upCandle,
+      downBorder: s.downBorderColor ? c(s.downBorderColor) : downCandle,
+      upWick: s.upWickColor ? c(s.upWickColor) : upCandle,
+      downWick: s.downWickColor ? c(s.downWickColor) : downCandle,
+      volumeUp: s.volumeUpColor ? c(s.volumeUpColor) : upCandle,
+      volumeDown: s.volumeDownColor ? c(s.volumeDownColor) : downCandle,
     };
   }
 
