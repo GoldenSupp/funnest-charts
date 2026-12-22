@@ -15,6 +15,7 @@ import {
   FunnestMark,
   GearIcon,
   MaximizeIcon,
+  MovePaneIcon,
   LockIcon,
   MinusIcon,
   PauseIcon,
@@ -657,7 +658,31 @@ function Attribution({ ctx }: { ctx: WidgetContext }) {
 
 /** Multi-chart: maximize/restore button at the pane's top-right corner (left of the price axis). */
 function PaneTools({ ctx }: { ctx: WidgetContext }) {
-  return ctx.multi ? <PaneMaximize ctx={ctx} multi={ctx.multi} /> : null;
+  return ctx.multi ? (
+    <>
+      <PaneMove ctx={ctx} multi={ctx.multi} />
+      <PaneMaximize ctx={ctx} multi={ctx.multi} />
+    </>
+  ) : null;
+}
+
+/** 칸 위치 바꾸기: drag onto another pane and the two charts trade places. Not on a phone (no room beside its buttons). */
+function PaneMove({ ctx, multi }: { ctx: WidgetContext; multi: MultiControls }) {
+  const s = useStore(ctx.store);
+  const m = useStore(multi.store);
+  if (s.layout.plotWidth <= 0 || m.narrow || m.maximized !== null || paneCount(LAYOUTS[m.layout]) < 2) return null;
+  const label = stringsOf(s).movePane;
+  return (
+    <button
+      class="fnc-btn fnc-pane-max fnc-pane-move"
+      style={{ left: `${s.layout.plotWidth - 66}px` }}
+      data-tip={label}
+      aria-label={label}
+      onPointerDown={(e) => multi.dragPane(e, e.currentTarget)}
+    >
+      <MovePaneIcon />
+    </button>
+  );
 }
 
 function PaneMaximize({ ctx, multi }: { ctx: WidgetContext; multi: MultiControls }) {

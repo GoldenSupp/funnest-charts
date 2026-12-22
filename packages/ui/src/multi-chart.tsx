@@ -77,6 +77,8 @@ export interface MultiChart {
   activate(index: number): void;
   /** Fill the grid with one pane (default: the active one); call again to go back. */
   toggleMaximize(index?: number): void;
+  /** Two charts trade places in the split (what dragging a pane's handle onto another does). The split's sizes stay. */
+  swapPanes(a: number, b: number): void;
   /** Opens a symbol in the active pane (and every pane, with symbol sync on). */
   setSymbol(symbol: string, resolution?: Resolution): Promise<void>;
   setResolution(resolution: Resolution): Promise<void>;
@@ -223,6 +225,8 @@ export function createMultiChart(container: HTMLElement, options: MultiChartOpti
     setSync: (patch) => setSync(patch),
     activate: (index) => activate(index),
     toggleMaximize: (index) => toggleMaximize(index),
+    swapPanes: (a, b) => swapPanes(a, b),
+    dragPane: (e, handle) => dragPane(e, handle),
     applySettings: (patch) => {
       for (const p of panes) p.chart.setSettings(patch);
     },
@@ -548,6 +552,91 @@ export function createMultiChart(container: HTMLElement, options: MultiChartOpti
     renderGrid();
   }
 
+  function swapPanes(a: number, b: number) {
+    const count = visibleCount();
+    const ok = (i: number) => Number.isInteger(i) && i >= 0 && i < count;
+    if (a === b || !ok(a) || !ok(b)) return;
+    const moved = (i: number) => (i === a ? b : i === b ? a : i);
+    [panes[a], panes[b]] = [panes[b]!, panes[a]!];
+    [cells[a], cells[b]] = [cells[b]!, cells[a]!];
+    driver = moved(driver);
+    const s = store.get();
+    const active = moved(s.active);
+    // The same chart stays the active one, at its new place. A new object either way: the pane tabs read the order.
+    store.set({ active, maximized: s.maximized === null ? null : moved(s.maximized) });
+    if (active !== s.active) bindToolbar();
+    renderGrid();
+    if (active !== s.active) emit('activeChange', { index: active, chart: panes[active]!.chart });
+    // `charts` is in another order now: whoever keeps something per place reads it again.
+    emit('layoutChange', { layout: s.layout, panes: count });
+    queueState();
+  }
+
+  /** Ends a pane drag under way (Esc, or the widget going away). */
+  let cancelDrag: (() => void) | null = null;
+  function dragPane(e: PointerEvent, handle: HTMLElement) {
+    if (e.button !== 0 || cancelDrag) return;
+    const cell = cells.find((c) => c.contains(handle));
+    if (!cell) return;
+    e.preventDefault();
+    const { pointerId, clientX: x0, clientY: y0 } = e;
+    let ghost: HTMLElement | null = null;
+    let target: HTMLElement | null = null;
+    const aim = (next: HTMLElement | null) => {
+      if (next === target) return;
+      target?.classList.remove('fnc-pane-drop');
+      next?.classList.add('fnc-pane-drop');
+      target = next;
+    };
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      if (!ghost) {
+        // A press that hardly moves isn't a drag.
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+        ghost = div('fnc-pane-ghost', shell.root);
+        ghost.textContent = panes[cells.indexOf(cell)]?.chart.symbolInfo?.name ?? '';
+        cell.classList.add('fnc-pane-moving');
+        shell.root.classList.add('fnc-moving-pane');
+      }
+      ghost.style.transform = `translate(${ev.clientX + 12}px, ${ev.clientY + 12}px)`;
+      aim(
+        cells.slice(0, visibleCount()).find((c) => {
+          const r = c.getBoundingClientRect();
+          return c !== cell && ev.clientX >= r.left && ev.clientX < r.right && ev.clientY >= r.top && ev.clientY < r.bottom;
+        }) ?? null,
+      );
+    };
+    const end = () => {
+      aim(null);
+      ghost?.remove();
+      cell.classList.remove('fnc-pane-moving');
+      shell.root.classList.remove('fnc-moving-pane');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', key, true);
+      cancelDrag = null;
+    };
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      const to = target;
+      end();
+      if (to) swapPanes(cells.indexOf(cell), cells.indexOf(to));
+    };
+    const cancel = (ev: PointerEvent) => ev.pointerId === pointerId && end();
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      end();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', key, true);
+    cancelDrag = end;
+  }
+
   // ── Setup ──────────────────────────────────────────────────────────
 
   // The person's preferences changed here: whoever keeps them (an account) hears it.
@@ -613,6 +702,7 @@ export function createMultiChart(container: HTMLElement, options: MultiChartOpti
     setSync,
     activate,
     toggleMaximize,
+    swapPanes,
     setSymbol: (sym, res) => {
       const pane = panes[store.get().active]!;
       return pane.load(sym, res ?? pane.store.get().resolution);
@@ -668,6 +758,7 @@ export function createMultiChart(container: HTMLElement, options: MultiChartOpti
       return () => set.delete(listener as (payload: never) => void);
     },
     destroy: () => {
+      cancelDrag?.();
       offPrefs();
       unbindKeys();
       resize.disconnect();

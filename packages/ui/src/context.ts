@@ -285,6 +285,10 @@ export interface MultiControls {
   setSync(patch: Partial<LayoutSync>): void;
   activate(index: number): void;
   toggleMaximize(index?: number): void;
+  /** Two charts trade places in the split. */
+  swapPanes(a: number, b: number): void;
+  /** Starts dragging the pane `handle` sits in: dropped on another pane, the two trade places. */
+  dragPane(e: PointerEvent, handle: HTMLElement): void;
   /** Applies a settings patch to every pane (widget-wide looks such as the watermarks). */
   applySettings(patch: Partial<ChartSettings>): void;
 }

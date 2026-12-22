@@ -1156,6 +1156,32 @@ const CSS = /* css */ `
   pointer-events: auto;
   z-index: 2;
 }
+.fnc-pane-move { cursor: grab; touch-action: none; }
+.fnc-moving-pane, .fnc-moving-pane * { cursor: grabbing !important; user-select: none; }
+.fnc-pane-moving > .fnc-stage { opacity: 0.45; }
+.fnc-pane-drop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--fnc-accent);
+  background: color-mix(in srgb, var(--fnc-accent) 14%, transparent);
+  pointer-events: none;
+  z-index: 4;
+}
+.fnc-pane-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--fnc-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 100;
+}
 .fnc-stage:hover .fnc-pane-max, .fnc-pane-max:focus-visible, .fnc-pane-max[aria-pressed='true'] { opacity: 1; }
 @media (hover: none) { .fnc-pane-max { opacity: 0.7; } }
 .fnc-pane-tabs {

@@ -288,6 +288,9 @@ export const LinkIcon = () => <Tabler name="link" />;
 
 export const MaximizeIcon = () => <Tabler name="arrows-maximize" size={16} />;
 
+/** 칸 위치 바꾸기: the handle a split pane is dragged by. */
+export const MovePaneIcon = () => <Tabler name="arrows-move" size={16} />;
+
 export const RestoreIcon = () => <Tabler name="arrows-minimize" size={16} />;
 
 /** 비교 종목. */
