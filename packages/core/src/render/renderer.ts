@@ -184,7 +184,6 @@ export interface RenderModel {
   };
 }
 
-const VOLUME_ALPHA = 0.35;
 const BADGE_HEIGHT = 20;
 const DASH: readonly [number, number] = [4, 4];
 const DOT: readonly [number, number] = [2, 3];
@@ -580,7 +579,7 @@ function drawVolume(ctx: CanvasRenderingContext2D, dpr: number, m: RenderModel, 
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = VOLUME_ALPHA;
+  ctx.globalAlpha = (frame.settings.volumeOpacity ?? 35) / 100;
   for (const up of [true, false]) {
     ctx.beginPath();
     for (let i = from; i <= to; i++) {

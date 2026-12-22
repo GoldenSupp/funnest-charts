@@ -26,6 +26,7 @@ import { CloseIcon, ResetIcon } from '../icons.js';
 import { useStore } from '../store.js';
 import { createTradingChart } from '../trading-chart.js';
 import { usePageLayer } from './page-layer.js';
+import { VolumeOpacity } from './volume-settings.js';
 
 /** Any CSS color (incl. var(--x) already resolved by the browser) → #rrggbb for <input type=color>. */
 export function toHex(color: string): string {
@@ -167,7 +168,7 @@ export function SettingsDialog({ ctx }: { ctx: WidgetContext }) {
           <ResetIcon />
         </button>
       )}
-      <Swatch t={t} label={t[label]} color={toHex(shown(palette))} seeThrough={seeThrough} onPick={(c) => set({ [key]: c })} />
+      <Swatch t={t} label={t[label]} color={toHex(shown(palette))} seeThrough={seeThrough ? settings.volumeOpacity / 100 : undefined} onPick={(c) => set({ [key]: c })} />
     </div>
   );
 
@@ -372,6 +373,10 @@ export function SettingsDialog({ ctx }: { ctx: WidgetContext }) {
                   {CANDLE_COLORS.map(colorRow)}
                   <div class="fnc-section">{t.settingVolume}</div>
                   {VOLUME_COLORS.map(colorRow)}
+                  <div class="fnc-row fnc-color-row">
+                    <span class="fnc-toggle-label">{t.settingVolumeOpacity}</span>
+                    <VolumeOpacity value={settings.volumeOpacity} t={t} onChange={(volumeOpacity) => set({ volumeOpacity })} />
+                  </div>
                   {/* 이동평균선: in 거래량 설정 (the volume pane's ⚙), one click away. */}
                   <div class="fnc-row fnc-toggle-row">
                     <span class="fnc-toggle-label">{t.volumeMa}</span>
@@ -486,11 +491,19 @@ export function SettingsDialog({ ctx }: { ctx: WidgetContext }) {
 
 /**
  * A color square that opens the palette (and the browser's picker from it). `seeThrough`: shown over a checkerboard at
- * the strength the chart draws it (volume bars), so it reads as the bars do.
+ * the strength (0–1) the chart draws it at (volume bars), so it reads as the bars do.
  */
-function Swatch({ label, color, seeThrough, t, onPick }: { label: string; color: string; seeThrough?: boolean | undefined; t: Strings; onPick(color: string): void }) {
+function Swatch({ label, color, seeThrough, t, onPick }: { label: string; color: string; seeThrough?: number | undefined; t: Strings; onPick(color: string): void }) {
   return (
-    <ColorPicker class={seeThrough ? 'fnc-swatch-pick is-see-through' : 'fnc-swatch-pick'} tip={label} value={color} label={label} t={t} onPick={onPick}>
+    <ColorPicker
+      class={seeThrough !== undefined ? 'fnc-swatch-pick is-see-through' : 'fnc-swatch-pick'}
+      style={seeThrough !== undefined ? { '--fnc-see-through': String(seeThrough) } : {}}
+      tip={label}
+      value={color}
+      label={label}
+      t={t}
+      onPick={onPick}
+    >
       <span style={{ background: color }} />
     </ColorPicker>
   );

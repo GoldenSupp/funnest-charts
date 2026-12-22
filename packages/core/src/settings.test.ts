@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHART_THEMES, DEFAULT_CHART_SETTINGS, matchChartTheme, parseChartState, volumeMaOf } from './settings.js';
+import { CHART_THEMES, DEFAULT_CHART_SETTINGS, matchChartTheme, parseChartState, volumeMaOf, volumeOpacityOf } from './settings.js';
 
 describe('parseChartState', () => {
   it('takes settings saved under older defaults to the new ones, and keeps newer saves as they are', () => {
@@ -84,5 +84,15 @@ describe('volumeMaOf', () => {
     ]);
     expect(volumeMaOf(Array.from({ length: 9 }, (_, i) => ({ period: i + 1 })))).toHaveLength(5);
     expect(parseChartState({ version: 1, settings: { volumeMa: [{ period: 20.4 }, 'nope'] } }).settings.volumeMa).toEqual([{ period: 20, color: null }]);
+  });
+});
+
+describe('volumeOpacityOf', () => {
+  it('keeps a whole percent from 10 to 100, else the default', () => {
+    expect(DEFAULT_CHART_SETTINGS.volumeOpacity).toBe(35);
+    expect([volumeOpacityOf(80), volumeOpacityOf('62.4'), volumeOpacityOf(0), volumeOpacityOf(400)]).toEqual([80, 62, 10, 100]);
+    expect([volumeOpacityOf(undefined), volumeOpacityOf(null), volumeOpacityOf('x'), volumeOpacityOf('')]).toEqual([35, 35, 35, 35]);
+    expect(parseChartState({ version: 1, settings: {} }).settings.volumeOpacity).toBe(35);
+    expect(parseChartState({ version: 1, settings: { volumeOpacity: 90 } }).settings.volumeOpacity).toBe(90);
   });
 });

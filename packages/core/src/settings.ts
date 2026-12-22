@@ -16,6 +16,10 @@ export const VOLUME_MA_COLORS: readonly string[] = ['#f59f00', '#7048e8', '#12b8
 /** At most this many volume averages, each 1–500 bars. */
 export const VOLUME_MA_MAX = 5;
 export const VOLUME_MA_PERIOD_MAX = 500;
+/** 거래량 진하기 (ChartSettings.volumeOpacity): how strongly the volume bars are drawn, in percent. */
+export const VOLUME_OPACITY_MIN = 10;
+export const VOLUME_OPACITY_MAX = 100;
+export const VOLUME_OPACITY_DEFAULT = 35;
 /** 분할 화면 시점 맞추기 (ChartSettings.timeLink). */
 export type TimeLink = 'off' | 'mark' | 'jump' | 'follow';
 export const TIME_LINKS: readonly TimeLink[] = ['off', 'mark', 'jump', 'follow'];
@@ -156,6 +160,8 @@ export interface ChartSettings {
   /** Volume bars, drawn see-through (null: the candle colors). */
   volumeUpColor: string | null;
   volumeDownColor: string | null;
+  /** 거래량 진하기: how strongly the volume bars are drawn, in percent (10–100; 35 by default, 100 is the color as picked). */
+  volumeOpacity: number;
 }
 
 /** The detailed colors (차트 · 캔들 · 거래량 in 차트 설정 › 모습); a theme clears them. */
@@ -294,6 +300,7 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   downWickColor: null,
   volumeUpColor: null,
   volumeDownColor: null,
+  volumeOpacity: VOLUME_OPACITY_DEFAULT,
 };
 
 /**
@@ -346,12 +353,19 @@ export function volumeMaOf(input: unknown): VolumeMa[] {
   return out;
 }
 
+/** 거래량 진하기 from anywhere (saved JSON, setSettings): a whole percent from 10 to 100, else the default. */
+export function volumeOpacityOf(input: unknown): number {
+  const n = Math.round(Number(input));
+  return Number.isFinite(n) && input !== null && input !== '' ? Math.min(VOLUME_OPACITY_MAX, Math.max(VOLUME_OPACITY_MIN, n)) : VOLUME_OPACITY_DEFAULT;
+}
+
 /** Settings saved under older defaults, with the ones that changed since taken to the new default. */
 function followDefaults(settings: ChartSettings, rev: number): ChartSettings {
   // Kept by hand or by another version: a value this one doesn't know is off.
   if (!TIME_LINKS.includes(settings.timeLink)) settings.timeLink = 'off';
   if (!OHLC_VALUES.includes(settings.ohlcValues)) settings.ohlcValues = 'auto';
   settings.volumeMa = volumeMaOf(settings.volumeMa);
+  settings.volumeOpacity = volumeOpacityOf(settings.volumeOpacity);
   // rev 1: every layout saved by 0.11.0–0.11.4 has the watermark on (the default then).
   if (rev < 1) settings.symbolWatermark = DEFAULT_CHART_SETTINGS.symbolWatermark;
   return settings;

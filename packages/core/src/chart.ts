@@ -29,7 +29,7 @@ import {
   type TradingLabels,
 } from './objects/trading.js';
 import { magnetPrice, type MagnetMode } from './objects/magnet.js';
-import { CHART_DEFAULTS_REV, DEFAULT_CHART_SETTINGS, parseChartState, VOLUME_MA_COLORS, volumeMaOf, type ChartSettings, type ChartState } from './settings.js';
+import { CHART_DEFAULTS_REV, DEFAULT_CHART_SETTINGS, parseChartState, VOLUME_MA_COLORS, volumeMaOf, volumeOpacityOf, type ChartSettings, type ChartState } from './settings.js';
 import { TradingSync, type TradingAdapter } from './objects/trading-sync.js';
 import type { ChartOverlay, ObjectHit, PaneCoords } from './objects/types.js';
 import { CanvasLayer } from './render/canvas-layer.js';
@@ -1461,6 +1461,7 @@ export class Chart {
     // The old 부드러운 스크롤·확대 switch: both of what it became.
     if (patch.smoothScroll !== undefined) patch = { zoomAnimation: patch.smoothScroll, scrollInertia: patch.smoothScroll, ...patch };
     if (patch.volumeMa !== undefined) patch = { ...patch, volumeMa: volumeMaOf(patch.volumeMa) };
+    if (patch.volumeOpacity !== undefined) patch = { ...patch, volumeOpacity: volumeOpacityOf(patch.volumeOpacity) };
     this.settingsValue = { ...this.settingsValue, ...patch };
     this.invalidate();
     this.emitter.emit('settingsChange', this.settings);

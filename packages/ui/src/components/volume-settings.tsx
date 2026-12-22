@@ -1,9 +1,9 @@
 /** @jsxImportSource preact */
-import { VOLUME_MA_COLORS, VOLUME_MA_MAX, VOLUME_MA_PERIOD_MAX, type ChartSettings, type VolumeMa } from '@funnest/charts';
+import { VOLUME_MA_COLORS, VOLUME_MA_MAX, VOLUME_MA_PERIOD_MAX, VOLUME_OPACITY_MAX, VOLUME_OPACITY_MIN, type ChartSettings, type VolumeMa } from '@funnest/charts';
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { WidgetContext } from '../context.js';
-import { stringsOf } from '../i18n.js';
+import { stringsOf, type Strings } from '../i18n.js';
 import { SmallCloseIcon } from '../icons.js';
 import { ColorPicker } from './color-picker.js';
 import { toHex } from './settings-dialog.js';
@@ -14,15 +14,34 @@ const NEXT_PERIODS = [20, 5, 10, 60, 120];
 /** #rrggbb of any color the chart draws with (palette colors can be rgb() or names). */
 const hex6 = (c: string) => (/^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7) : toHex(c));
 
+/** 거래량 진하기: how strongly the bars are drawn, 10–100 %, shown on the chart as the slider moves. */
+export function VolumeOpacity({ value, t, onChange }: { value: number; t: Strings; onChange(value: number): void }) {
+  return (
+    <span class="fnc-opacity">
+      <input
+        type="range"
+        min={VOLUME_OPACITY_MIN}
+        max={VOLUME_OPACITY_MAX}
+        step={5}
+        value={value}
+        aria-label={`${t.settingVolume} ${t.settingVolumeOpacity}`}
+        aria-valuetext={`${value}%`}
+        onInput={(e) => onChange(Number(e.currentTarget.value))}
+      />
+      <output>{value}%</output>
+    </span>
+  );
+}
+
 /**
  * 거래량 설정, from the volume pane's ⚙: its moving averages (a period and a color each, up to
  * VOLUME_MA_MAX) and the bars' colors. Changes show on the chart at once; 취소 puts back what was.
  */
 export function VolumeSettings({ ctx, Dialog }: { ctx: WidgetContext; Dialog: (p: { title: string; onClose: () => void; children: ComponentChildren }) => JSX.Element }) {
   const t = stringsOf(ctx.store.get());
-  const [before] = useState<Pick<ChartSettings, 'volumeMa' | 'volumeUpColor' | 'volumeDownColor'>>(() => {
+  const [before] = useState<Pick<ChartSettings, 'volumeMa' | 'volumeUpColor' | 'volumeDownColor' | 'volumeOpacity'>>(() => {
     const s = ctx.chart.settings;
-    return { volumeMa: s.volumeMa, volumeUpColor: s.volumeUpColor, volumeDownColor: s.volumeDownColor };
+    return { volumeMa: s.volumeMa, volumeUpColor: s.volumeUpColor, volumeDownColor: s.volumeDownColor, volumeOpacity: s.volumeOpacity };
   });
   const [settings, setSettings] = useState(ctx.chart.settings);
   useEffect(() => ctx.chart.on('settingsChange', setSettings), [ctx.chart]);
@@ -101,6 +120,10 @@ export function VolumeSettings({ ctx, Dialog }: { ctx: WidgetContext; Dialog: (p
             <ColorPicker class="fnc-color fnc-color-btn" style={{ background: hex6(shown) }} value={hex6(shown)} label={label} t={t} onPick={(c) => ctx.chart.setSettings({ [key]: c })} />
           </div>
         ))}
+        <div class="fnc-row">
+          <span class="fnc-row-label fnc-row-label-wide">{t.settingVolumeOpacity}</span>
+          <VolumeOpacity value={settings.volumeOpacity} t={t} onChange={(volumeOpacity) => ctx.chart.setSettings({ volumeOpacity })} />
+        </div>
         <div class="fnc-form-actions">
           <button type="button" class="fnc-action" onClick={cancel}>
             {t.cancel}

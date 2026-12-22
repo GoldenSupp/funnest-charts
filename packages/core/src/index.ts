@@ -1,5 +1,5 @@
 export { Chart, createChart, fallbackResolution } from './chart.js';
-export { CHART_DEFAULTS_REV, CHART_THEMES, DEFAULT_CHART_SETTINGS, DETAIL_COLOR_KEYS, matchChartTheme, OHLC_VALUES, parseChartState, themeSettings, TIME_LINKS, VOLUME_MA_COLORS, VOLUME_MA_MAX, VOLUME_MA_PERIOD_MAX, volumeMaOf } from './settings.js';
+export { CHART_DEFAULTS_REV, CHART_THEMES, DEFAULT_CHART_SETTINGS, DETAIL_COLOR_KEYS, matchChartTheme, OHLC_VALUES, parseChartState, themeSettings, TIME_LINKS, VOLUME_MA_COLORS, VOLUME_MA_MAX, VOLUME_MA_PERIOD_MAX, VOLUME_OPACITY_DEFAULT, VOLUME_OPACITY_MAX, VOLUME_OPACITY_MIN, volumeMaOf, volumeOpacityOf } from './settings.js';
 export type { ChartSettings, ChartState, ChartThemeColors, ChartThemePreset, OhlcValues, TimeLink, VolumeMa } from './settings.js';
 export type { ChartContextMenu, ChartEvents, ChartLayout, ChartOptions, ChartPaneLayout, CompareInfo, IndicatorLegendItem, LegendItem, LegendItemOptions, ReplayStatus, ScreenshotOptions } from './chart.js';
 export type { PriceScaleMode } from './model/price-scale.js';

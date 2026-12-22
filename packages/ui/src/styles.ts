@@ -932,6 +932,10 @@ const CSS = /* css */ `
 .fnc-select:focus, .fnc-input:focus { border-color: var(--fnc-accent); }
 .fnc-input { flex: 1; font-size: 16px; }
 .fnc-input-period { flex: 0 0 72px; text-align: right; }
+/* 거래량 진하기: a slider and its percent. */
+.fnc-opacity { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.fnc-opacity input { flex: 1; min-width: 0; margin: 0; accent-color: var(--fnc-accent); cursor: pointer; }
+.fnc-opacity output { flex: 0 0 38px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--fnc-text-2); }
 .fnc-select-width { flex: 0 0 72px; }
 .fnc-select-source { flex: 1; }
 .fnc-select-style { flex: 0 0 76px; }
@@ -1482,7 +1486,7 @@ const CSS = /* css */ `
 .fnc-swatch-pick { position: relative; display: inline-flex; flex: none; width: 26px; height: 26px; border-radius: 7px; overflow: hidden; cursor: pointer; box-shadow: inset 0 0 0 1px var(--fnc-border); }
 .fnc-swatch-pick > span { position: absolute; inset: 3px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.25); }
 .fnc-swatch-pick.is-see-through { background: repeating-conic-gradient(#8885 0% 25%, transparent 0% 50%) 50% / 8px 8px; }
-.fnc-swatch-pick.is-see-through > span { opacity: 0.35; }
+.fnc-swatch-pick.is-see-through > span { opacity: var(--fnc-see-through, 0.35); }
 .fnc-swatch-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .fnc-swatch-pick:focus-within { outline: 2px solid var(--fnc-accent); outline-offset: 2px; }
 .fnc-settings-select {
