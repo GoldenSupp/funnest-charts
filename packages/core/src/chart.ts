@@ -348,6 +348,8 @@ const PANE_BORDER_GRAB = 4;
 const HISTORY_TRIGGER_BARS = 20;
 /** The most bars one go-to-date / range request asks for (loadHistoryUntil). */
 const MAX_HISTORY_REQUEST = 20_000;
+/** An older page that failed is asked for again after this, doubling up to the last. */
+const HISTORY_RETRY_MS = [3_000, 60_000] as const;
 /** At most this many bars kept loaded left of the screen for indicators (lookback). */
 const MAX_INDICATOR_LOOKBACK = 5_000;
 const TIME_LABEL_MIN_GAP = 72;
@@ -567,6 +569,11 @@ export class Chart {
   private symbolLoading = false;
   private noMoreHistory = false;
   private historyRequestedFor = Number.NaN;
+  /** Older pages failing in a row, and the next try. */
+  private historyFails = 0;
+  private historyRetry: ReturnType<typeof setTimeout> | undefined;
+  /** Counts `load()` calls: one overtaken by a newer one stops. */
+  private loadRun = 0;
   private countdownLabel: string | null = null;
   /** Undo/redo of drawings + indicators, as JSON snapshots. */
   private readonly history = { undo: [] as string[], redo: [] as string[], current: '', applying: false };
@@ -724,6 +731,8 @@ export class Chart {
     this.revealStart = this.settingsValue.drawOnLoad && bars.length > 0 ? this.win.performance.now() : null;
     this.noMoreHistory = false;
     this.historyRequestedFor = Number.NaN;
+    this.historyFails = 0;
+    clearTimeout(this.historyRetry);
     // Pages requested for the bars being replaced must not land on the new ones.
     this.historyRequest++;
     this.loadingHistory = false;
@@ -892,6 +901,8 @@ export class Chart {
       ts.barCount = this.store.length;
       this.noMoreHistory = result.noMoreData;
       this.historyRequestedFor = Number.NaN;
+      this.historyFails = 0;
+      clearTimeout(this.historyRetry);
       this.historyRequest++;
       this.loadingHistory = false;
       this.higher.clear();
@@ -1085,6 +1096,8 @@ export class Chart {
       const loading = this.requestHistory(Math.min(MAX_HISTORY_REQUEST, Math.max(this.historyBatchSize, gap + this.historyBatchSize)));
       if (!loading) return;
       await loading;
+      // It failed (nothing older came, and it isn't the end): not asked again and again on the spot.
+      if (this.store.first() === first && !this.noMoreHistory && !this.loadingHistory) return;
     }
   }
 
@@ -1491,10 +1504,12 @@ export class Chart {
 
   /**
    * Restores a layout from `save()` (or JSON from storage — it's validated). Loads the saved
-   * symbol/interval through the datafeed first unless `{ symbol: false }`.
+   * symbol/interval through the datafeed first unless `{ symbol: false }`. Called again meanwhile,
+   * the earlier call stops: its layout doesn't land on the newer one.
    */
   async load(input: ChartState | unknown, options: { symbol?: boolean } = {}): Promise<void> {
     const state = parseChartState(input);
+    const run = ++this.loadRun;
     // Undo steps are kept when what comes in is what's on screen (the same drawings and indicators,
     // e.g. an account's or another tab's copy of this layout read back): only a different layout
     // starts them over.
@@ -1510,6 +1525,7 @@ export class Chart {
     const target = this.session.requested ?? { symbol: this.symbol?.symbol, resolution: this.resolution };
     if (wantSymbol && (state.symbol !== target.symbol || state.resolution !== target.resolution)) {
       await this.setSymbol(state.symbol!, state.resolution ?? this.resolution ?? '1D');
+      if (run !== this.loadRun) return;
     }
     this.settingsValue = state.settings;
     this.emitter.emit('settingsChange', this.settings);
@@ -1855,9 +1871,13 @@ export class Chart {
     this.indicatorsChanged();
   }
 
-  /** Changes params, per-series styles (color/width/visible) and/or overall visibility. */
-  updateIndicator(id: string, patch: IndicatorPatch): void {
-    if (this.indicators.update(id, patch)) this.indicatorsChanged();
+  /**
+   * Changes params, per-series styles (color/width/visible) and/or overall visibility. `history:
+   * false`: not an undo step — for changes that aren't the user's (a param bumped because data the
+   * indicator draws has come in), which would otherwise push the user's own steps out.
+   */
+  updateIndicator(id: string, patch: IndicatorPatch, options: { history?: boolean } = {}): void {
+    if (this.indicators.update(id, patch)) this.indicatorsChanged(options.history !== false);
   }
 
   /**
@@ -1987,14 +2007,15 @@ export class Chart {
     return resolveIndicatorColor(color, this.theme.up, this.theme.down, (c) => c);
   }
 
-  private indicatorsChanged(): void {
+  private indicatorsChanged(record = true): void {
     // The selected one removed or hidden: nothing is selected.
     const selected = this.selectedIndicatorId && this.indicators.list.find((c) => c.id === this.selectedIndicatorId);
     if (this.selectedIndicatorId && (!selected || selected.visible === false)) this.selectIndicator(null);
     this.invalidate();
     this.emitter.emit('indicatorsChange', this.getIndicators());
     this.stateChanged();
-    this.recordHistory();
+    if (record) this.recordHistory();
+    else if (!this.history.applying) this.history.current = this.historySnapshot();
   }
 
   /** The most bars any indicator on the chart needs behind a value (IndicatorDefinition.lookback). */
@@ -2846,6 +2867,7 @@ export class Chart {
     this.stopFootprints();
     for (const entry of this.compares.values()) entry.unsubscribe?.();
     this.stopReplayTimer();
+    clearTimeout(this.historyRetry);
     this.tradingSync.detach();
     if (this.rafId) this.win.cancelAnimationFrame(this.rafId);
     this.interaction.destroy();
@@ -3874,15 +3896,37 @@ export class Chart {
       })
       .then((result) => {
         if (!current()) return;
+        this.historyFails = 0;
         this.prependData(result.bars, { noMoreData: result.noMoreData || result.bars.length === 0 });
         const first = this.store.first();
         if (first) void this.tradingSync.loadOlder(first.time);
         for (const entry of this.compares.values()) void this.loadOlderCompare(entry);
       })
-      .catch((error: unknown) => this.emitter.emit('error', error))
+      .catch((error: unknown) => {
+        if (current()) this.retryHistory(oldest.time);
+        this.emitter.emit('error', error);
+      })
       .finally(() => {
         if (current()) this.loadingHistory = false;
       });
+  }
+
+  /**
+   * The page before `oldest` couldn't be had (offline, the feed refusing): asked for again after a
+   * wait, if it's still what's missing — it stayed marked as asked, so the chart's left edge kept
+   * its gap until the symbol was opened again.
+   */
+  private retryHistory(oldest: number): void {
+    const [first, most] = HISTORY_RETRY_MS;
+    clearTimeout(this.historyRetry);
+    this.historyRetry = setTimeout(
+      () => {
+        if (this.destroyed || this.historyRequestedFor !== oldest) return;
+        this.historyRequestedFor = Number.NaN;
+        this.invalidate();
+      },
+      Math.min(most, first * 2 ** this.historyFails++),
+    );
   }
 
   // ── Crosshair ──────────────────────────────────────────────────────
