@@ -307,6 +307,11 @@ export interface DrawingDefinition {
    * axis badges; handles and clicks stay on its own pane. Default: its own pane only.
    */
   acrossPanes?(drawing: Drawing): boolean;
+  /**
+   * The time span (UTC ms, both ends included) whose bars this drawing draws its own way (a stretch
+   * of candles as a line): the chart leaves its bars out there, on the price pane. Null: none.
+   */
+  replacesBars?(drawing: Drawing): { from: number; to: number } | null;
   /** Distance in px from (x, y) to the shape, for hit testing (`drawing`: the one tested, for its style). */
   distance(geometry: DrawingGeometry, x: number, y: number, drawing?: Drawing): number;
   render(drawing: Drawing, rc: DrawingRenderContext): void;
@@ -1104,6 +1109,20 @@ export class DrawingManager {
     if (this.hiddenAll) return false;
     const list = this.draft ? [...this.drawings, this.draft.drawing] : this.drawings;
     return list.some((d) => !d.style?.hidden && !!this.registry.get(d.type)?.acrossPanes?.(d));
+  }
+
+  /** Bar index ranges (both ends included) that drawings shown on the price pane draw their own way. */
+  replacedBars(barIndexAt: (time: number) => number): [number, number][] {
+    if (this.hiddenAll) return [];
+    const out: [number, number][] = [];
+    const all = this.draft && this.draftPane === 'main' ? [...this.drawings, this.draft.drawing] : this.drawings;
+    for (const d of all) {
+      const span = this.registry.get(d.type)?.replacesBars?.(d);
+      if (!span || d.style?.hidden || !shownOnInterval(d.style?.intervals, this.resolution) || (d !== this.draft?.drawing && this.paneOf(d) !== 'main')) continue;
+      const to = barIndexAt(Math.max(span.from, span.to));
+      if (to >= 0) out.push([Math.max(0, barIndexAt(Math.min(span.from, span.to))), to]);
+    }
+    return out;
   }
 
   /** Draws the drawings on `pane` (rc.coords is that pane's, pixels from its top). */

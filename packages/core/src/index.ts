@@ -1,9 +1,9 @@
 export { Chart, createChart, fallbackResolution } from './chart.js';
 export { CHART_DEFAULTS_REV, CHART_THEMES, DEFAULT_CHART_SETTINGS, DETAIL_COLOR_KEYS, matchChartTheme, OHLC_VALUES, parseChartState, themeSettings, TIME_LINKS, VOLUME_MA_COLORS, VOLUME_MA_MAX, VOLUME_MA_PERIOD_MAX, VOLUME_OPACITY_DEFAULT, VOLUME_OPACITY_MAX, VOLUME_OPACITY_MIN, volumeMaOf, volumeOpacityOf } from './settings.js';
 export type { ChartSettings, ChartState, ChartThemeColors, ChartThemePreset, OhlcValues, TimeLink, VolumeMa } from './settings.js';
-export type { ChartContextMenu, ChartEvents, ChartLayout, ChartOptions, ChartPaneLayout, CompareInfo, IndicatorLegendItem, LegendItem, LegendItemOptions, ReplayStatus, ScreenshotOptions } from './chart.js';
+export type { CursorDefinition, ChartContextMenu, ChartEvents, ChartLayout, ChartOptions, ChartPaneLayout, CompareInfo, IndicatorLegendItem, LegendItem, LegendItemOptions, ReplayStatus, ScreenshotOptions } from './chart.js';
 export type { PriceScaleMode } from './model/price-scale.js';
-export type { CrosshairInfo, CursorMode, PaneId } from './render/renderer.js';
+export type { BuiltinCursorMode, CrosshairInfo, CursorMode, PaneId } from './render/renderer.js';
 export type { BuiltinLocale, ChartStrings, ChartStringsPatch, Locale, Localized } from './i18n.js';
 export { CHART_STRINGS, chartStrings, intlLocale, localize, registerChartStrings } from './i18n.js';
 export { browserLocale, defaultTimeZone, safeTimeZone } from './model/time-format.js';

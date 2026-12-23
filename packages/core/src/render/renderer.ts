@@ -141,7 +141,9 @@ export interface Tooltip {
  * 'arrow' the normal arrow, 'demo' a big highlighted spot (for recordings), 'eraser' an eraser that
  * deletes the drawing it clicks. All but 'demo' keep the price / time badges on the axes.
  */
-export type CursorMode = 'cross' | 'dot' | 'arrow' | 'demo' | 'eraser';
+export type BuiltinCursorMode = 'cross' | 'dot' | 'arrow' | 'demo' | 'eraser';
+/** A built-in cursor, or an app's own (ChartOptions.cursorDefinitions). */
+export type CursorMode = BuiltinCursorMode | (string & {});
 
 export interface RenderModel {
   frame: Frame;
@@ -791,6 +793,21 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
     ctx.rect(0, main.top, seriesWidth, main.height);
     ctx.clip();
     for (const overlay of f.overlays) drawIndicatorBackgrounds(ctx, p, m, main, overlay);
+    // Bars a drawing draws its own way (DrawingDefinition.replacesBars): left out here, whatever the chart type.
+    const replaced = o.drawings.replacedBars(o.barIndexAt);
+    if (replaced.length) {
+      ctx.save();
+      const half = m.timeScale.barSpacing / 2;
+      for (const [from, to] of replaced) {
+        const x0 = m.timeScale.indexToX(from) - half;
+        const x1 = m.timeScale.indexToX(to) + half;
+        if (x1 <= 0 || x0 >= f.plotWidth) continue;
+        ctx.beginPath();
+        ctx.rect(0, main.top, f.plotWidth, main.height);
+        ctx.rect(x0, main.top, x1 - x0, main.height);
+        ctx.clip('evenodd');
+      }
+    }
     if (m.chartType === 'candles') drawCandles(ctx, layer.dpr, m, main);
     else if (m.chartType === 'renko' || m.chartType === 'lineBreak') drawCandles(ctx, layer.dpr, m, main, m.bars, false, true);
     else if (m.chartType === 'volumeCandles') drawCandles(ctx, layer.dpr, m, main, m.bars, true);
@@ -802,6 +819,7 @@ export function drawMain(layer: CanvasLayer, m: RenderModel): void {
     else if (m.chartType === 'bars') drawOhlcBars(ctx, layer.dpr, m, main);
     else if (m.chartType === 'baseline') drawBaseline(ctx, m, main);
     else drawLineSeries(ctx, m, main, m.chartType === 'area', m.chartType === 'step');
+    if (replaced.length) ctx.restore();
     f.overlays.forEach((overlay, i) => drawIndicator(ctx, p, m, main, overlay, hitsFor(f.overlayIds?.[i])));
     if (f.settings.highLowMarkers) drawHighLow(p, m, main);
     f.overlays.forEach((overlay, i) => drawIndicatorTables(ctx, p, m, main, overlay, hitsFor(f.overlayIds?.[i])));

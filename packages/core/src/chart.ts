@@ -1,7 +1,7 @@
 import { derivedBase, withDerivedResolutions } from './datafeed/derived.js';
 import { Emitter } from './events.js';
 import { FeedSession } from './feed-session.js';
-import { chartStrings, intlLocale } from './i18n.js';
+import { chartStrings, intlLocale, type Localized } from './i18n.js';
 import { timeZoneOffset } from './realtime.js';
 import { Interaction, type HitRegion, type InteractionHost } from './interaction.js';
 import { BarStore } from './model/bar-store.js';
@@ -42,6 +42,7 @@ import {
   isDarkColor,
   type ChartType,
   type CrosshairInfo,
+  type BuiltinCursorMode,
   type CursorMode,
   type Frame,
   type Palette,
@@ -101,6 +102,8 @@ export interface ChartOptions {
   indicatorDefinitions?: readonly IndicatorDefinition[];
   /** Extra drawing tools. They appear in the widget's drawing bar. */
   drawingDefinitions?: readonly DrawingDefinition[];
+  /** Extra cursors. They appear in the widget's cursor list; one isn't kept for the next visit. */
+  cursorDefinitions?: readonly CursorDefinition[];
   /**
    * The chart's own keys: Delete / Backspace removes the selected drawing, Ctrl+C / Ctrl+V copy and
    * paste one, Shift+↓ / Shift+→ play and step a replay. Default true. False: none of them (an app
@@ -149,7 +152,23 @@ export interface ReplayStatus {
 /** The CSS cursor over the plot for each cursor mode (the eraser: an eraser icon, hot spot at its tip). */
 const ERASER_CURSOR =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpath d='M3 15.5 12.5 6l5 5L10 18.5H6z' fill='%23fff' stroke='%23222' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M7.5 11 12.5 16' stroke='%23222' stroke-width='1.4'/%3E%3C/svg%3E\") 4 18, auto";
-const CURSOR_CSS: Record<CursorMode, string> = { cross: 'crosshair', dot: 'none', arrow: 'default', demo: 'none', eraser: ERASER_CURSOR };
+const CURSOR_CSS: Record<BuiltinCursorMode, string> = { cross: 'crosshair', dot: 'none', arrow: 'default', demo: 'none', eraser: ERASER_CURSOR };
+
+/** An app's own cursor, listed after the built-in ones in the widget's 커서 종류. */
+export interface CursorDefinition {
+  /** Its CursorMode ('magic'). */
+  mode: string;
+  name: Localized;
+  /** SVG markup, as DrawingDefinition.icon. */
+  icon: string;
+  /** The CSS cursor over the plot. Default 'crosshair'. */
+  css?: string;
+  /**
+   * The app takes the presses on the plot itself (capturing pointerdown): what is under the pointer
+   * doesn't light up or offer to be dragged.
+   */
+  exclusive?: boolean;
+}
 
 export interface ChartEvents {
   crosshairMove: CrosshairInfo | null;
@@ -527,6 +546,7 @@ export class Chart {
   private frame: Frame | null = null;
   private crosshair: { x: number; y: number; source: 'mouse' | 'touch' } | null = null;
   private cursor: CursorMode = 'cross';
+  private readonly appCursors: readonly CursorDefinition[];
   /** ChartOptions.keyboardShortcuts. */
   private readonly keyboardShortcuts: boolean;
   /** ChartOptions.priceAutoScale: whether fitting the price axis turns 자동 맞춤 on, or fits just once. */
@@ -700,6 +720,7 @@ export class Chart {
       }
     }, drawingRegistry(options.drawingDefinitions));
     this.drawings.paneOf = (d) => this.drawingPane(d);
+    this.appCursors = options.cursorDefinitions ?? [];
     this.history.current = this.historySnapshot();
     this.trading = new TradingLayer(() => this.invalidate());
     this.tradingSync = new TradingSync(this.trading, (error) => this.emitter.emit('error', error));
@@ -1794,6 +1815,20 @@ export class Chart {
 
   selectDrawing(id: string | null): void {
     this.drawings.select(id);
+  }
+
+  /** The app's own cursors (ChartOptions.cursorDefinitions). */
+  cursorDefinitions(): readonly CursorDefinition[] {
+    return this.appCursors;
+  }
+
+  private get appCursor(): CursorDefinition | undefined {
+    return this.appCursors.find((c) => c.mode === this.cursor);
+  }
+
+  /** An app cursor that takes the plot's presses is on (and no tool or replay picking goes first). */
+  private get cursorExclusive(): boolean {
+    return !this.drawings.tool && !this.replaySelecting && !!this.appCursor?.exclusive;
   }
 
   /** The eraser cursor is on (a click on a drawing deletes it; indicators aren't selected). */
@@ -4144,7 +4179,7 @@ export class Chart {
         else return false;
         return true;
       },
-      indicatorAt: (x, y) => !this.erasing() && this.indicatorHits.hit(x, y, HIT_TOLERANCE.mouse) !== null,
+      indicatorAt: (x, y) => !this.erasing() && !this.cursorExclusive && this.indicatorHits.hit(x, y, HIT_TOLERANCE.mouse) !== null,
       indicatorDoubleClick: (x, y, touch) => {
         const id = this.indicatorHits.hit(x, y, touch ? HIT_TOLERANCE.touch : HIT_TOLERANCE.mouse);
         if (!id || this.erasing() || !this.emitter.has('indicatorDoubleClick')) return false;
@@ -4166,9 +4201,10 @@ export class Chart {
       },
 
       toolActive: () => (this.drawings.tool !== null || this.replaySelecting) && this.store.length > 0,
-      plotCursor: () => (this.drawings.tool || this.replaySelecting ? 'crosshair' : CURSOR_CSS[this.cursor]),
+      plotCursor: () => (this.drawings.tool || this.replaySelecting ? 'crosshair' : (this.appCursor?.css ?? CURSOR_CSS[this.cursor as BuiltinCursorMode] ?? 'crosshair')),
       erasing: () => this.erasing(),
       hitObject: (x, y, touch) => {
+        if (this.cursorExclusive) return null;
         const tolerance = touch ? HIT_TOLERANCE.touch : HIT_TOLERANCE.mouse;
         // A pane below the candles: only drawings (drawn on it).
         const f = this.frame;

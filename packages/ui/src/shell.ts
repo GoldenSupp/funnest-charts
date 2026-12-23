@@ -1,4 +1,4 @@
-import { darkTheme, directionColors, lightTheme, type CursorMode, type DirectionPreset, type DrawingDefaults, type DrawingType, type MagnetMode, type Resolution, type ThemeTokens } from '@funnest/charts';
+import { darkTheme, directionColors, lightTheme, type BuiltinCursorMode, type CursorMode, type DirectionPreset, type DrawingDefaults, type DrawingType, type MagnetMode, type Resolution, type ThemeTokens } from '@funnest/charts';
 import type { UiState } from './context.js';
 import { createStorage, type WidgetStorage } from './storage.js';
 import type { Store } from './store.js';
@@ -281,7 +281,11 @@ export function createShell(container: HTMLElement, options: ShellOptions): Shel
   let favoriteTools = storage.get<DrawingType[]>('favorite-tools', []);
   let keepDrawing = storage.get('keep-drawing', false);
   let drawingDefaults = storage.get<DrawingDefaults>('drawing-defaults', {});
-  let cursorMode = storage.get<CursorMode>('cursor-mode', 'cross');
+  const isBuiltinCursor = (m: unknown): m is BuiltinCursorMode => m === 'cross' || m === 'dot' || m === 'arrow' || m === 'demo' || m === 'eraser';
+  const storedCursor = storage.get<unknown>('cursor-mode', 'cross');
+  // The cursor kept for next time; an app's own (cursorDefinitions) is for now only.
+  let keptCursor: BuiltinCursorMode = isBuiltinCursor(storedCursor) ? storedCursor : 'cross';
+  let cursorMode: CursorMode = keptCursor;
   const isMagnet = (m: unknown): m is MagnetMode => m === 'off' || m === 'weak' || m === 'strong';
   let magnetMode: MagnetMode = isMagnet(storage.get<unknown>('magnet', 'off')) ? storage.get<MagnetMode>('magnet', 'off') : 'off';
   let magnetStrength: 'weak' | 'strong' = storage.get<string>('magnet-strength', 'strong') === 'weak' ? 'weak' : 'strong';
@@ -294,7 +298,7 @@ export function createShell(container: HTMLElement, options: ShellOptions): Shel
     for (const p of panes()) p.store.set(patch);
   };
   const prefListeners = new Set<(prefs: WidgetPreferences) => void>();
-  const prefs = (): WidgetPreferences => ({ favoriteIntervals: [...favoriteIntervals], customIntervals: [...customIntervals], favoriteTools: [...favoriteTools], keepDrawing, drawingDefaults: { ...drawingDefaults }, cursorMode, magnet: magnetMode, magnetStrength });
+  const prefs = (): WidgetPreferences => ({ favoriteIntervals: [...favoriteIntervals], customIntervals: [...customIntervals], favoriteTools: [...favoriteTools], keepDrawing, drawingDefaults: { ...drawingDefaults }, cursorMode: keptCursor, magnet: magnetMode, magnetStrength });
   /** A preference changed here: whoever keeps them hears it. */
   const changed = () => {
     const now = prefs();
@@ -332,10 +336,11 @@ export function createShell(container: HTMLElement, options: ShellOptions): Shel
     },
     setCursorMode: (mode) => {
       cursorMode = mode;
-      storage.set('cursor-mode', mode);
+      const keep = isBuiltinCursor(mode) && mode !== keptCursor;
+      if (keep) storage.set('cursor-mode', (keptCursor = mode));
       for (const p of panes()) p.chart.setCursorMode(mode);
       broadcast({ cursorMode });
-      changed();
+      if (keep) changed();
     },
     drawingDefaults: () => drawingDefaults,
     saveDrawingDefaults: (defaults) => {
@@ -427,8 +432,9 @@ export function createShell(container: HTMLElement, options: ShellOptions): Shel
         for (const p of panes()) p.chart.setDrawingDefaults(drawingDefaults);
       }
       if (patch.cursorMode === 'cross' || patch.cursorMode === 'dot' || patch.cursorMode === 'arrow') {
-        storage.set('cursor-mode', (cursorMode = patch.cursorMode));
-        for (const p of panes()) p.chart.setCursorMode(cursorMode);
+        const mode: BuiltinCursorMode = patch.cursorMode as 'cross' | 'dot' | 'arrow';
+        storage.set('cursor-mode', (keptCursor = cursorMode = mode));
+        for (const p of panes()) p.chart.setCursorMode(mode);
       }
       if (patch.magnetStrength === 'weak' || patch.magnetStrength === 'strong') storage.set('magnet-strength', (magnetStrength = patch.magnetStrength));
       if (isMagnet(patch.magnet)) {

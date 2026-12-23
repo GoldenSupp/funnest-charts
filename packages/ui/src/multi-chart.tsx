@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { browserLocale, parseChartState, type Chart, type ChartState, type Locale, type ObjectRenderContext, type Resolution, type ThemeTokens } from '@funnest/charts';
+import { browserLocale, parseChartState, type Chart, type ChartState, type CursorMode, type Locale, type ObjectRenderContext, type Resolution, type ThemeTokens } from '@funnest/charts';
 import { render } from 'preact';
 import { DrawingToolbar } from './components/drawing-toolbar.js';
 import { RangeBar } from './components/range-bar.js';
@@ -89,6 +89,8 @@ export interface MultiChart {
   setColorScheme(scheme: ColorScheme): void;
   save(): MultiChartState;
   load(state: MultiChartState | unknown): Promise<void>;
+  /** The pointer on every pane, as picked in the drawing bar's 커서 종류 ('cross', or an app's own). */
+  setCursorMode(mode: CursorMode): void;
   /** The person's widget preferences (pinned and added intervals, favorite tools, keep-drawing, tool styles, cursor). */
   preferences(): WidgetPreferences;
   /** Puts preferences kept elsewhere (another device's): stored here, every pane follows; no preferencesChange. */
@@ -749,6 +751,7 @@ export function createMultiChart(container: HTMLElement, options: MultiChartOpti
       if (raw.sync?.time && panes.every((p) => p.chart.settings.timeLink === 'off')) controls.applySettings({ timeLink: 'follow' });
       store.set({ sync: { ...store.get().sync, time: false } });
     },
+    setCursorMode: shell.setCursorMode,
     preferences: () => shell.preferences(),
     setPreferences: (patch) => shell.setPreferences(patch),
     on: (event, listener) => {

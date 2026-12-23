@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { drawingLevels, drawingOption, localize, timeZoneOffset, type CursorMode, type Drawing, type DrawingDefinition, type DrawingLevel, type DrawingStyle, type DrawingType, type Locale } from '@funnest/charts';
+import { drawingLevels, drawingOption, localize, timeZoneOffset, type BuiltinCursorMode, type CursorMode, type Drawing, type DrawingDefinition, type DrawingLevel, type DrawingStyle, type DrawingType, type Locale } from '@funnest/charts';
 import { createPortal, Fragment, type JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { WidgetContext } from '../context.js';
@@ -279,7 +279,7 @@ function ToolSheet({ ctx, label, tiles, onClose, children }: { ctx: WidgetContex
   );
 }
 
-const CURSORS: { mode: CursorMode; label: 'cursorCross' | 'cursorDot' | 'cursorArrow' | 'cursorDemo' | 'cursorEraser'; Icon: () => JSX.Element }[] = [
+const CURSORS: { mode: BuiltinCursorMode; label: 'cursorCross' | 'cursorDot' | 'cursorArrow' | 'cursorDemo' | 'cursorEraser'; Icon: () => JSX.Element }[] = [
   { mode: 'cross', label: 'cursorCross', Icon: CrossCursorIcon },
   { mode: 'dot', label: 'cursorDot', Icon: DotCursorIcon },
   { mode: 'arrow', label: 'cursorArrow', Icon: CursorIcon },
@@ -295,7 +295,11 @@ function CursorGroup({ ctx, open, onOpen, onPick }: { ctx: WidgetContext; open: 
   // Beside the button in the viewport: a scrolling drawing bar can't clip it.
   const menu = useBesideAnchor<HTMLDivElement>(open, ref);
   const hover = useHoverOpen(open, onOpen, ref);
-  const current = CURSORS.find((c) => c.mode === s.cursorMode) ?? CURSORS[0]!;
+  const cursors: { mode: CursorMode; name: string; Icon: () => JSX.Element }[] = [
+    ...CURSORS.map((c) => ({ mode: c.mode, name: t[c.label], Icon: c.Icon })),
+    ...ctx.chart.cursorDefinitions().map((c) => ({ mode: c.mode, name: localize(c.name, s.locale), Icon: () => <SvgIcon markup={c.icon} /> })),
+  ];
+  const current = cursors.find((c) => c.mode === s.cursorMode) ?? cursors[0]!;
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onOpen(false);
@@ -307,13 +311,13 @@ function CursorGroup({ ctx, open, onOpen, onPick }: { ctx: WidgetContext; open: 
       document.removeEventListener('keydown', esc);
     };
   }, [open]);
-  const name = `${t.cursor}: ${t[current.label]}`;
+  const name = `${t.cursor}: ${current.name}`;
   return (
     <div class="fnc-tool-group" ref={ref} data-open={open} onPointerEnter={hover.onPointerEnter} onPointerLeave={hover.onPointerLeave}>
       <button class="fnc-btn" data-tip={name} aria-label={name} aria-pressed={s.drawingTool === null} onClick={onPick}>
         <current.Icon />
       </button>
-      <button class="fnc-tool-more" aria-label={`${t.cursorModes}: ${t[current.label]}`} aria-haspopup="menu" aria-expanded={open} onClick={hover.toggle}>
+      <button class="fnc-tool-more" aria-label={`${t.cursorModes}: ${current.name}`} aria-haspopup="menu" aria-expanded={open} onClick={hover.toggle}>
         <span class="fnc-tool-corner">
           <CornerIcon />
         </span>
@@ -326,7 +330,7 @@ function CursorGroup({ ctx, open, onOpen, onPick }: { ctx: WidgetContext; open: 
           <div class="fnc-tool-section" role="presentation">
             {t.cursorModes}
           </div>
-          {CURSORS.map((c) => (
+          {cursors.map((c) => (
             <button
               key={c.mode}
               class="fnc-menu-item"
@@ -339,7 +343,7 @@ function CursorGroup({ ctx, open, onOpen, onPick }: { ctx: WidgetContext; open: 
               }}
             >
               <c.Icon />
-              <span>{t[c.label]}</span>
+              <span>{c.name}</span>
             </button>
           ))}
         </div>

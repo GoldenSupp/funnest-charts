@@ -514,6 +514,28 @@ describe('custom drawing definitions', () => {
     expect(m.drawings[0]!.points[1]!.time).toBe(20_000);
   });
 
+  it('replacesBars: the bars of the stretch, both ends, while the drawing shows on the price pane', () => {
+    const line: DrawingDefinition = { type: 'as-line', name: { ko: '라인', en: 'Line' }, clicks: 2, replacesBars: (d) => ({ from: d.points[0]!.time, to: d.points[1]!.time }), distance: () => 99, render: () => {} };
+    const m = new DrawingManager(() => {}, drawingRegistry([line]));
+    // Bars every 1000 from 5000 on.
+    const at = (time: number) => Math.floor((time - 5000) / 1000);
+    // Drawn right to left: the same stretch.
+    const d = { id: 'a', type: 'as-line', points: [{ time: 9500, price: 1 }, { time: 7000, price: 2 }] };
+    m.set([d]);
+    expect(m.replacedBars(at)).toEqual([[2, 4]]);
+    // From before the first bar: from the first one; wholly before it: nothing.
+    m.set([{ ...d, points: [{ time: 0, price: 1 }, { time: 6000, price: 2 }] }]);
+    expect(m.replacedBars(at)).toEqual([[0, 1]]);
+    m.set([{ ...d, points: [{ time: 0, price: 1 }, { time: 4000, price: 2 }] }]);
+    expect(m.replacedBars(at)).toEqual([]);
+    // Hidden, on another pane, or everything hidden: the candles are back.
+    m.set([{ ...d, style: { hidden: true } }]);
+    expect(m.replacedBars(at)).toEqual([]);
+    m.set([d]);
+    m.setHiddenAll(true);
+    expect(m.replacedBars(at)).toEqual([]);
+  });
+
   it('rejects unknown tools and keeps unknown saved drawings without drawing them', () => {
     const m = new DrawingManager(() => {});
     expect(() => m.setTool('position')).toThrow();
