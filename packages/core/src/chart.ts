@@ -4249,7 +4249,7 @@ export class Chart {
         this.reclick = hit.kind === 'drawing' && this.drawings.selectedId === hit.id ? { id: hit.id, x, y } : null;
         if (hit.kind === 'drawing') {
           const at = this.drawingAt(hit.id);
-          if (at) this.drawings.beginDrag(at.coords, hit.id, hit.part, x, y - at.top);
+          if (at) this.drawings.beginDrag(at.coords, hit.id, hit.part, x, y - at.top, hit.at);
         }
         else if (hit.kind === 'execution') this.setTooltip(hit.key); // tap shows details on touch
         else if (hit.kind === 'pull') this.trading.beginPull(hit.id, hit.index);
@@ -4283,6 +4283,8 @@ export class Chart {
         if (!hit) return;
         if (hit.kind === 'drawing') {
           this.drawings.endDrag(moved);
+          // What it had hold of shows no more (a finger's).
+          this.invalidate(false);
           // A click on a text drawing that was already selected: type in it.
           const again = this.reclick;
           if (!moved && again && again.id === hit.id && this.drawings.textEditable(hit.id)) this.emitTextEdit(again.id, again.x, again.y);
@@ -4300,7 +4302,10 @@ export class Chart {
         }
         else if (hit.kind === 'order' && hit.part === 'cancel' && !moved) this.trading.cancel(hit.id);
       },
-      hoverObject: (hit) => this.setTooltip(hit?.kind === 'execution' ? hit.key : null),
+      hoverObject: (hit) => {
+        if (this.drawings.hover(hit?.kind === 'drawing' ? hit : null)) this.invalidate(false);
+        this.setTooltip(hit?.kind === 'execution' ? hit.key : null);
+      },
       clearSelection: () => {
         this.drawings.select(null);
         // A press away from a ruler (a `transient` drawing) is done with it.

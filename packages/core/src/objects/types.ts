@@ -40,7 +40,8 @@ export interface ChartOverlay {
 }
 
 export type ObjectHit =
-  | { kind: 'drawing'; id: string; part: 'body' | number }
+  /** `at`, `cursor`: from the tool's own `gripAt` (DrawingGrip). */
+  | { kind: 'drawing'; id: string; part: 'body' | number; at?: [number, number]; cursor?: string }
   | { kind: 'order'; id: string; part: 'line' | 'cancel' }
   /** A pull tab on a line's label (`pulls`): dragging it pulls a new price out of that line. */
   | { kind: 'pull'; id: string; index: number }

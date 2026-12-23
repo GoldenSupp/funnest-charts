@@ -346,6 +346,67 @@ describe('DrawingManager', () => {
   });
 });
 
+describe('gripAt: a part held from beside it', () => {
+  /** A box whose right side (its second point's time) is held from up to 30 px inside. */
+  const seen: (string | number | null)[] = [];
+  const box: DrawingDefinition = {
+    type: 'grip-test',
+    name: { ko: '네모', en: 'Box' },
+    clicks: 2,
+    constrain: (points, i) => (i === 2 ? [points[0]!, { ...points[1]!, time: points[2]!.time }] : points),
+    gripAt: (g, _d, x, _y, reach) => {
+      const right = g.points[1]![0];
+      return x > right - 30 && x <= right + reach ? { part: 2, at: [right, _y], cursor: 'ew-resize' } : null;
+    },
+    distance: (g, x) => (x >= g.points[0]![0] && x <= g.points[1]![0] ? 0 : 99),
+    render: (_d, rc) => void seen.push(rc.selected ? rc.grip : 'unselected'),
+  };
+  const make = () => {
+    const m = new DrawingManager(() => {}, new Map([['grip-test', box]]));
+    m.set([{ id: 'a', type: 'grip-test', points: [{ time: 10_000, price: 500 }, { time: 40_000, price: 300 }] }]);
+    return m;
+  };
+  it('only on the selected, unlocked drawing; the rest of it is its body', () => {
+    const m = make();
+    expect(m.hitTest(coords, 380, 600, 5)).toEqual({ kind: 'drawing', id: 'a', part: 'body' });
+    m.select('a');
+    expect(m.hitTest(coords, 380, 600, 5)).toEqual({ kind: 'drawing', id: 'a', part: 2, at: [400, 600], cursor: 'ew-resize' });
+    expect(m.hitTest(coords, 200, 600, 5)).toMatchObject({ part: 'body' });
+    // Its points are no handles of their own any more.
+    expect(m.hitTest(coords, 100, 500, 5)).toMatchObject({ part: 'body' });
+    m.update('a', { style: { locked: true } });
+    expect(m.hitTest(coords, 380, 600, 5)).toMatchObject({ part: 'body' });
+  });
+  it('keeps its distance to the pointer: no jump', () => {
+    const m = make();
+    m.select('a');
+    m.beginDrag(coords, 'a', 2, 380, 600, [400, 600]);
+    m.dragTo(coords, 381, 600);
+    expect(m.drawings[0]!.points[1]).toEqual({ time: 40_000, price: 300 });
+    m.dragTo(coords, 430, 650);
+    m.endDrag(true);
+    expect(m.drawings[0]!.points).toEqual([{ time: 10_000, price: 500 }, { time: 45_000, price: 300 }]);
+  });
+  it('hover says whether it shows differently; render is told what is held', () => {
+    const m = make();
+    expect(m.hover({ id: 'a', part: 'body' })).toBe(false);
+    m.select('a');
+    expect(m.hover({ id: 'a', part: 2 })).toBe(true);
+    expect(m.hover({ id: 'a', part: 2 })).toBe(false);
+    const rc = { painter: { ctx: { save() {}, restore() {} }, circle() {} }, coords, palette: { accent: 'a', background: 'b' } } as never;
+    const drawn = () => (m.render(rc, []), seen.pop());
+    expect(drawn()).toBe(2);
+    // A drag has what it began with, whatever the mouse is over.
+    m.beginDrag(coords, 'a', 'body', 200, 600);
+    expect(drawn()).toBe('body');
+    m.endDrag(false);
+    m.hover(null);
+    expect(drawn()).toBeNull();
+    m.select(null);
+    expect(drawn()).toBe('unselected');
+  });
+});
+
 describe('handles that set settings (dragHandle)', () => {
   it('a knob drag changes options, not points; other handles still move points', () => {
     const knob: DrawingDefinition = {

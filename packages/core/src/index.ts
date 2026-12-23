@@ -39,6 +39,7 @@ export type {
   DrawingDefinition,
   DrawingGeometry,
   DrawingPoint,
+  DrawingGrip,
   DrawingRenderContext,
   DrawingStyle,
   DrawingColorSlot,

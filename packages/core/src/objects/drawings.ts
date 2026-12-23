@@ -172,6 +172,19 @@ export interface DrawingGeometry {
   points: [number, number][];
 }
 
+/** What a press on the selected drawing takes hold of (DrawingDefinition.gripAt). */
+export interface DrawingGrip {
+  /** Dragging it moves point `part`, as a handle does (then `constrain`); 'body': the whole drawing. */
+  part: number | 'body';
+  /**
+   * Where that part is (pane px). It keeps its distance to the pointer, so a press beside it doesn't
+   * make it jump. Default: right under the pointer.
+   */
+  at?: [number, number];
+  /** The CSS cursor over it. Default 'grab'. */
+  cursor?: string;
+}
+
 export interface DrawingRenderContext extends DrawingGeometry {
   painter: Painter;
   palette: Palette;
@@ -193,6 +206,10 @@ export interface DrawingRenderContext extends DrawingGeometry {
   bars: readonly Bar[];
   /** Index of the last bar at or before `time` (-1 before the first). */
   barIndexAt(time: number): number;
+  /** It is selected and can be changed (not locked): its handles show. */
+  selected: boolean;
+  /** Selected: what a press would take hold of, or a drag has — 'body' (all of it), a handle / grip's `part`, or null. */
+  grip: 'body' | number | null;
   /** Adds a price-axis badge (drawn above the axis labels, clamped to the pane). */
   badge(y: number, text: string, bg: string, fg?: string): void;
   /** Adds a date on the time axis at x (a vertical line's, always shown): the chart formats `time` as the crosshair's. */
@@ -253,6 +270,13 @@ export interface DrawingDefinition {
    * null to move point `index` as usual.
    */
   dragHandle?(geometry: DrawingGeometry, drawing: Drawing, index: number, x: number, y: number): Record<string, DrawingOptionValue> | null;
+  /**
+   * What a press at (x, y) on the selected drawing takes hold of, for tools with more to grab than
+   * dots (a box's whole side, from anywhere near it); null: nothing of its own there (within
+   * `distance` of it, the body: that moves it all). With it the dots of `handles` are only drawn. `reach`: how far off the pointer
+   * may be (px; more for a finger). `render` shows it: `rc.grip`.
+   */
+  gripAt?(geometry: DrawingGeometry, drawing: Drawing, x: number, y: number, reach: number): DrawingGrip | null;
   /**
    * Drawn by dragging: every pointer move adds a point (a brush); releasing (or clicking again)
    * finishes it. `clicks` is ignored.
@@ -679,7 +703,10 @@ export class DrawingManager {
   /** `level`: 수평 맞추기 asked while drawing — the next point stays at the first one's price. */
   private draft: { drawing: Drawing; placed: DrawingPoint[]; level?: boolean } | null = null;
   private freehandLast: [number, number] | null = null;
-  private drag: { id: string; part: 'body' | number; x: number; y: number; origin: [number, number][]; start: DrawingPoint[] } | null = null;
+  /** `off`: from the part gripped to where it was pressed. */
+  private drag: { id: string; part: 'body' | number; x: number; y: number; off: [number, number]; origin: [number, number][]; start: DrawingPoint[] } | null = null;
+  /** What the mouse is over. */
+  private hovered: { id: string; part: 'body' | number } | null = null;
 
   constructor(
     private readonly onChange: (change: DrawingsChange) => void,
@@ -1020,7 +1047,12 @@ export class DrawingManager {
   hitTest(c: PaneCoords, x: number, y: number, tolerance: number, pane = 'main'): ObjectHit | null {
     const selected = this.selected;
     if (selected && this.registry.has(selected.type) && this.paneOf(selected) === pane) {
-      const handle = this.handles(c, selected).findIndex(([px, py]) => Math.hypot(px - x, py - y) <= HANDLE_RADIUS + tolerance);
+      const def = this.registry.get(selected.type)!;
+      if (def.gripAt) {
+        const grip = selected.style?.locked ? null : def.gripAt(this.geometry(c, selected), selected, x, y, tolerance);
+        if (grip) return { kind: 'drawing', id: selected.id, ...grip };
+      }
+      const handle = def.gripAt ? -1 : this.handles(c, selected).findIndex(([px, py]) => Math.hypot(px - x, py - y) <= HANDLE_RADIUS + tolerance);
       if (handle >= 0) return { kind: 'drawing', id: selected.id, part: handle };
     }
     if (this.hiddenAll) return null;
@@ -1033,12 +1065,27 @@ export class DrawingManager {
     return null;
   }
 
-  beginDrag(c: PaneCoords, id: string, part: 'body' | number, x: number, y: number): void {
+  /** The mouse is over this part of a drawing (null: none). True: it shows differently now. */
+  hover(over: { id: string; part: 'body' | number } | null): boolean {
+    const was = this.gripOf(this.selected);
+    this.hovered = over && { id: over.id, part: over.part };
+    return this.gripOf(this.selected) !== was;
+  }
+
+  /** What a press on the selected drawing would take hold of, or the drag has. */
+  private gripOf(d: Drawing | null): 'body' | number | null {
+    if (!d || d.id !== this.selectedId || d.style?.locked) return null;
+    const on = this.drag ?? this.hovered;
+    return on?.id === d.id ? on.part : null;
+  }
+
+  /** `at`: where the part gripped is, when it isn't right under the pointer (ObjectHit.at). */
+  beginDrag(c: PaneCoords, id: string, part: 'body' | number, x: number, y: number, at: [number, number] = [x, y]): void {
     const d = this.drawings.find((x) => x.id === id);
     if (!d) return;
     this.select(id);
     if (d.style?.locked) return;
-    this.drag = { id, part, x, y, origin: this.geometry(c, d).points, start: d.points.map((p) => ({ ...p })) };
+    this.drag = { id, part, x, y, off: [x - at[0], y - at[1]], origin: this.geometry(c, d).points, start: d.points.map((p) => ({ ...p })) };
   }
 
   /**
@@ -1050,6 +1097,8 @@ export class DrawingManager {
     const d = drag && this.drawings.find((x) => x.id === drag.id);
     if (!drag || !d) return;
     if (typeof drag.part === 'number') {
+      x -= drag.off[0];
+      y -= drag.off[1];
       const def = this.registry.get(d.type);
       // A handle that sets settings (size, turn): the drawing stays where it is.
       const options = def?.dragHandle?.(this.geometry(c, d), d, drag.part, x, y);
@@ -1160,6 +1209,8 @@ export class DrawingManager {
           option: <T extends DrawingOptionValue>(key: string) => drawingOption<T>(def, d, key),
           bars,
           barIndexAt,
+          selected: !guest && d.id === this.selectedId && !style.locked,
+          grip: guest ? null : this.gripOf(d),
           badge: (y, text, bg, fg = '#FFFFFF') => void (guest || badges.push({ y, text, bg, fg })),
           timeBadge: (x, time, bg, fg = '#FFFFFF') => void (guest || timeBadges.push({ x, time, bg, fg })),
         });

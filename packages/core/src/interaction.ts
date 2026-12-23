@@ -442,7 +442,7 @@ export class Interaction {
         else if (hit?.kind === 'action') cursor = 'pointer';
         else if (hit?.kind === 'execution') cursor = 'pointer';
         else if (hit?.kind === 'drawing' && this.host.erasing()) cursor = this.host.plotCursor();
-        else if (hit) cursor = hit.part === 'body' ? 'move' : 'grab';
+        else if (hit) cursor = hit.part === 'body' ? 'move' : (hit.cursor ?? 'grab');
         else if (this.host.indicatorAt?.(p.x, p.y)) cursor = 'pointer';
       }
     }
