@@ -1106,3 +1106,41 @@ describe('DrawingManager: paths, 연속 그리기, hiding, remembered styles', (
     expect(m.drawings[1]!.style).toEqual({ width: 3, dash: 'dashed' });
   });
 });
+
+describe('area: a shape clicked inside', () => {
+  const box: DrawingDefinition = {
+    type: 'area-test',
+    name: { ko: '네모', en: 'Box' },
+    clicks: 2,
+    distance: () => 99,
+    area: (g, _d, x, y) => {
+      const [[l, t], [r, b]] = g.points as [[number, number], [number, number]];
+      return x > l && x < r && y > t && y < b ? (r - l) * (b - t) : 0;
+    },
+    render: () => {},
+  };
+  const at = (id: string, t0: number, t1: number, hi: number, lo: number, style = {}) => ({ id, type: 'area-test', points: [{ time: t0, price: hi }, { time: t1, price: lo }], style });
+  const make = (...list: ReturnType<typeof at>[]) => {
+    const m = new DrawingManager(() => {}, new Map([['area-test', box]]));
+    m.set(list);
+    return m;
+  };
+  // On screen: x = time / 100, y = 1000 - price.
+  it('the smallest one there, whichever is on top; nothing outside or hidden', () => {
+    const m = make(at('small', 20_000, 30_000, 500, 400), at('big', 10_000, 40_000, 600, 300));
+    expect(m.areaAt(coords, 250, 550)).toEqual({ kind: 'drawing', id: 'small', part: 'body' });
+    expect(m.areaAt(coords, 150, 550)).toMatchObject({ id: 'big' });
+    expect(m.areaAt(coords, 50, 550)).toBeNull();
+    // It is no press's: that pans.
+    expect(m.hitTest(coords, 250, 550, 5)).toBeNull();
+    m.update('small', { style: { hidden: true } });
+    expect(m.areaAt(coords, 250, 550)).toMatchObject({ id: 'big' });
+  });
+  it('knows a press inside the selected one', () => {
+    const m = make(at('a', 10_000, 40_000, 600, 300));
+    expect(m.insideSelected(coords, 250, 550)).toBe(false);
+    m.select('a');
+    expect(m.insideSelected(coords, 250, 550)).toBe(true);
+    expect(m.insideSelected(coords, 50, 550)).toBe(false);
+  });
+});

@@ -338,6 +338,11 @@ export interface DrawingDefinition {
   replacesBars?(drawing: Drawing): { from: number; to: number } | null;
   /** Distance in px from (x, y) to the shape, for hit testing (`drawing`: the one tested, for its style). */
   distance(geometry: DrawingGeometry, x: number, y: number, drawing?: Drawing): number;
+  /**
+   * For a shape with an inside that `distance` leaves out: its size (px²) when (x, y) is inside it,
+   * else 0. A click there selects it (the smallest one under the pointer), a drag pans the chart.
+   */
+  area?(geometry: DrawingGeometry, drawing: Drawing, x: number, y: number): number;
   render(drawing: Drawing, rc: DrawingRenderContext): void;
 }
 
@@ -1058,11 +1063,36 @@ export class DrawingManager {
     if (this.hiddenAll) return null;
     for (let i = this.drawings.length - 1; i >= 0; i--) {
       const d = this.drawings[i]!;
-      if (d.style?.hidden || !shownOnInterval(d.style?.intervals, this.resolution) || this.paneOf(d) !== pane) continue;
+      if (!this.shownOn(d, pane)) continue;
       const def = this.registry.get(d.type);
       if (def && def.distance(this.geometry(c, d), x, y, d) <= tolerance) return { kind: 'drawing', id: d.id, part: 'body' };
     }
     return null;
+  }
+
+  private shownOn(d: Drawing, pane: string): boolean {
+    return !d.style?.hidden && shownOnInterval(d.style?.intervals, this.resolution) && this.paneOf(d) === pane;
+  }
+
+  /** The shape (x, y) is inside of (DrawingDefinition.area): the smallest, the topmost of equal ones. */
+  areaAt(c: PaneCoords, x: number, y: number, pane = 'main'): ObjectHit | null {
+    if (this.hiddenAll) return null;
+    let best: { id: string; size: number } | null = null;
+    for (const d of this.drawings) {
+      const size = this.shownOn(d, pane) ? this.areaOf(c, d, x, y) : 0;
+      if (size > 0 && (!best || size <= best.size)) best = { id: d.id, size };
+    }
+    return best && { kind: 'drawing', id: best.id, part: 'body' };
+  }
+
+  /** (x, y) is inside the selected shape. */
+  insideSelected(c: PaneCoords, x: number, y: number, pane = 'main'): boolean {
+    const d = this.selected;
+    return !!d && !this.hiddenAll && this.shownOn(d, pane) && this.areaOf(c, d, x, y) > 0;
+  }
+
+  private areaOf(c: PaneCoords, d: Drawing, x: number, y: number): number {
+    return this.registry.get(d.type)?.area?.(this.geometry(c, d), d, x, y) ?? 0;
   }
 
   /** The mouse is over this part of a drawing (null: none). True: it shows differently now. */

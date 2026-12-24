@@ -4035,6 +4035,14 @@ export class Chart {
     return coords ? { coords, top: pane.top, place: { pane: pane.id, paneType: this.paneTypeOf(pane.id) } } : null;
   }
 
+  /** The pane whose drawings are at y (null: a pane that takes none). */
+  private drawingsUnder(y: number): { coords: PaneCoords; top: number; pane: string } | null {
+    if (y <= this.mainScale.height) return { coords: this.paneCoords(), top: 0, pane: 'main' };
+    const pane = this.frame && this.paneAt(this.frame, y);
+    const coords = pane && pane.kind !== 'main' ? this.coordsOf(pane.id) : null;
+    return pane && coords ? { coords, top: pane.top, pane: pane.id } : null;
+  }
+
   /** A drawing's pane coordinates and top, for dragging it. */
   private drawingAt(id: string): { coords: PaneCoords; top: number } | null {
     const d = this.drawings.drawings.find((x) => x.id === id);
@@ -4206,18 +4214,17 @@ export class Chart {
       hitObject: (x, y, touch) => {
         if (this.cursorExclusive) return null;
         const tolerance = touch ? HIT_TOLERANCE.touch : HIT_TOLERANCE.mouse;
+        const at = this.drawingsUnder(y);
         // A pane below the candles: only drawings (drawn on it).
-        const f = this.frame;
-        const pane = f && y > this.mainScale.height ? this.paneAt(f, y) : null;
-        if (pane) {
-          const coords = pane.kind === 'main' ? null : this.coordsOf(pane.id);
-          return coords ? this.drawings.hitTest(coords, x, y - pane.top, tolerance, pane.id) : null;
-        }
-        if (y > this.mainScale.height) return null;
-        return (
-          this.trading.hitTest((p) => this.mainScale.priceToY(p), x, y, tolerance) ??
-          this.drawings.hitTest(this.paneCoords(), x, y, tolerance)
-        );
+        const order = at?.pane === 'main' ? this.trading.hitTest((p) => this.mainScale.priceToY(p), x, y, tolerance) : null;
+        return order ?? (at ? this.drawings.hitTest(at.coords, x, y - at.top, tolerance, at.pane) : null);
+      },
+      areaAt: (x, y, touch) => {
+        if (this.cursorExclusive) return null;
+        // What an indicator drew there is the closer thing to have meant.
+        if (!this.erasing() && this.indicatorHits.hit(x, y, touch ? HIT_TOLERANCE.touch : HIT_TOLERANCE.mouse) !== null) return null;
+        const at = this.drawingsUnder(y);
+        return at && this.drawings.areaAt(at.coords, x, y - at.top, at.pane);
       },
       drawingSelected: (hit) => hit.kind === 'drawing' && this.drawings.selectedId === hit.id,
       drawAt: (x, y, shift) => {
@@ -4306,8 +4313,10 @@ export class Chart {
         if (this.drawings.hover(hit?.kind === 'drawing' ? hit : null)) this.invalidate(false);
         this.setTooltip(hit?.kind === 'execution' ? hit.key : null);
       },
-      clearSelection: () => {
-        this.drawings.select(null);
+      clearSelection: (x, y) => {
+        // Pressed inside the selected shape: it stays selected, whether this pans the chart or is a click.
+        const at = this.cursorExclusive ? null : this.drawingsUnder(y);
+        if (!at || !this.drawings.insideSelected(at.coords, x, y - at.top, at.pane)) this.drawings.select(null);
         // A press away from a ruler (a `transient` drawing) is done with it.
         this.drawings.clearTransient();
         this.setTooltip(null);

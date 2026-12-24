@@ -53,7 +53,10 @@ export interface InteractionHost {
   objectUp(moved: boolean): void;
   /** Mouse hover over an object (or nothing) — e.g. to show a fill tooltip. */
   hoverObject(hit: ObjectHit | null): void;
-  clearSelection(): void;
+  /** A press at (x, y) on nothing. */
+  clearSelection(x: number, y: number): void;
+  /** The shape (x, y) is inside of: a click there selects it, a drag pans. */
+  areaAt?(x: number, y: number, touch: boolean): ObjectHit | null;
   /** A click (or tap) on the plot that didn't drag: (x, y) in px. */
   plotClick?(x: number, y: number, touch?: boolean): void;
   /** Something an indicator drew is under the mouse (the pointer cursor shows it can be clicked). */
@@ -84,6 +87,8 @@ interface Point {
 
 const LONG_PRESS_MS = 400;
 const MOVE_SLOP = 8;
+/** Inside a shape, a mouse that went further than this panned the chart: no click on the shape. */
+const AREA_CLICK_SLOP = 3;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_SLOP = 24;
 const VELOCITY_WINDOW_MS = 100;
@@ -123,6 +128,8 @@ export class Interaction {
   private mode: Mode = 'idle';
   private touch = false;
   private moved = false;
+  /** The furthest it went from the press (px). */
+  private travel = 0;
   private start: Point = { x: 0, y: 0 };
   private last: Point = { x: 0, y: 0 };
   private region: HitRegion = { area: 'none', pane: null };
@@ -243,6 +250,7 @@ export class Interaction {
     this.start = p;
     this.last = p;
     this.moved = false;
+    this.travel = 0;
     this.samples = [{ t: this.view().performance.now(), x: p.x }];
     this.region = this.host.hitTest(p.x, p.y);
     this.tapDrawing = null;
@@ -275,7 +283,7 @@ export class Interaction {
           if (hit.kind === 'drawing') this.drawingCrosshair(p);
           break;
         }
-        this.host.clearSelection();
+        this.host.clearSelection(p.x, p.y);
         if (this.touch) {
           this.mode = 'pending';
           this.longPressTimer = setTimeout(() => this.onLongPress(), LONG_PRESS_MS);
@@ -314,7 +322,8 @@ export class Interaction {
       return;
     }
     this.pointers.set(e.pointerId, p);
-    if (!this.moved && dist(p, this.start) > MOVE_SLOP) this.moved = true;
+    this.travel = Math.max(this.travel, dist(p, this.start));
+    if (!this.moved && this.travel > MOVE_SLOP) this.moved = true;
 
     switch (this.mode) {
       case 'pinch':
@@ -387,6 +396,17 @@ export class Interaction {
     // The tap that took a stuck crosshair away: only that.
     const dismissed = this.dismissing && !this.moved && this.mode === 'pending';
     this.dismissing = false;
+    // A click inside a shape: it is selected, as by one on its outline.
+    const still = !this.moved && (this.touch || this.travel <= AREA_CLICK_SLOP);
+    const area = !dismissed && still && (this.mode === 'pan' || this.mode === 'pending') ? this.host.areaAt?.(p.x, p.y, this.touch) : null;
+    if (area) {
+      this.host.objectDown(area, p.x, p.y);
+      this.host.objectUp(false);
+      if (this.touch && area.kind === 'drawing') this.tapOnDrawing(area.id);
+      this.mode = 'idle';
+      if (!this.touch) this.hover(p);
+      return;
+    }
     const tapModes: Mode[] = ['pending', 'priceScale', 'timeScale', 'paneResize'];
     if (!dismissed && this.touch && !this.moved && tapModes.includes(this.mode)) this.handleTap(p);
     // A press on the plot that didn't move: a click (a mouse press starts as a pan, a touch as pending).
@@ -622,7 +642,7 @@ export class Interaction {
     const p = this.local(e);
     // On a drawing the two clicks already selected it (and, for text, opened its field): the app
     // may open its settings. On another object (an order's line…), nothing more.
-    const hit = this.host.hitObject(p.x, p.y, false);
+    const hit = this.host.hitObject(p.x, p.y, false) ?? (this.host.hitTest(p.x, p.y).area === 'plot' ? this.host.areaAt?.(p.x, p.y, false) : null);
     if (hit) {
       if (hit.kind === 'drawing') this.host.drawingDoubleClick?.(hit.id);
       return;
